@@ -538,7 +538,7 @@ body { background:var(--bg); color:var(--ink);
 @keyframes spin { to { transform:rotate(360deg); } }
 
 /* Tools table (the recipe editor's per-tool pins): name + editable
-   version + the advisory latest column. Sibling of the save form. */
+   version + the advisory latest column. First block of the editor row. */
 .tools { width:100%; border-collapse:collapse; }
 .tools td { padding:4px 12px 4px 0; font-size:13px; vertical-align:middle; }
 .tools .t { color:var(--ink); font-weight:600; }
@@ -548,3 +548,18 @@ body { background:var(--bg); color:var(--ink);
   border-radius:9px; padding:5px 10px; font:inherit; font-size:13px; width:11ch; }
 .tools .pin-form input[name="version"]:focus { outline:2px solid var(--accent); outline-offset:-1px; }
 .tools .latest { color:var(--ink2); white-space:nowrap; }
+/* The recipe editor row (WP-9): a block, not a flex row — the tools
+   table and, beneath it, the raw-file editor each span the row's full
+   width. The raw editor hides behind the "Edit raw file" summary
+   (details/summary): no marker on the button-look summary, and the
+   open form's textarea carries the allowlist editor's shape (ADR 0034). */
+.plist .row[data-row^="recipe-edit-"] { display:block; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit { margin-top:14px; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit summary { list-style:none; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit summary::-webkit-details-marker { display:none; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit .add-form { margin-top:10px; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit textarea { width:100%; box-sizing:border-box; resize:vertical;
+  background:var(--surface2); color:var(--ink); border:1px solid var(--hairline);
+  border-radius:9px; padding:10px 12px;
+  font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.plist .row[data-row^="recipe-edit-"] .raw-edit textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }

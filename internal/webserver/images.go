@@ -467,11 +467,15 @@ func (s *Server) writeEditButton(b *strings.Builder, row imageRow, busy, editVis
 }
 
 // writeRecipeEditor renders the open per-row recipe editor (the proxy
-// editor pattern, proxyscreen.go): an inline textarea over the recipe
+// editor pattern, proxyscreen.go): the parsed tools table first — the
+// row's default view — and the raw file editor behind an "Edit raw
+// file" disclosure beneath it: an inline textarea over the recipe
 // file, Save linting with the builder's same loud rules, Reset from
 // shipped confirm-gated and enabled only when a snapshot exists and
-// differs. The durability copy is honest: shipped/base edits are
-// ephemeral by design (an update wholesale-overwrites the shipped
+// differs. The disclosure is client-side only — the tools fragment's
+// swaps never re-render it, and the draft restore (a kept edit must be
+// visible) opens it. The durability copy is honest: shipped/base edits
+// are ephemeral by design (an update wholesale-overwrites the shipped
 // recipes), custom edits are durable; a base bump re-addresses every
 // image at next build.
 func (s *Server) writeRecipeEditor(b *strings.Builder, row imageRow) {
@@ -481,6 +485,8 @@ func (s *Server) writeRecipeEditor(b *strings.Builder, row imageRow) {
 		return // the recipe vanished between render and open — nothing to edit
 	}
 	b.WriteString(`<div class="row" data-row="recipe-edit-` + html.EscapeString(row.EditID) + `">`)
+	s.writeToolsTable(b, row.EditID)
+	b.WriteString(`<details class="raw-edit"><summary class="btn ghost">Edit raw file</summary>`)
 	b.WriteString(`<form class="add-form" hx-post="images/recipe/save" hx-target="closest section" hx-swap="outerHTML" data-draft-key="recipe:` + html.EscapeString(row.EditID) + `">`)
 	b.WriteString(`<label class="flabel">Recipe of ` + html.EscapeString(row.Name) + ` <span class="unit-sub">` + html.EscapeString(path) + `</span></label>`)
 	b.WriteString(`<textarea name="content" rows="14" spellcheck="false">` + html.EscapeString(string(raw)) + `</textarea>`)
@@ -499,7 +505,7 @@ func (s *Server) writeRecipeEditor(b *strings.Builder, row imageRow) {
 	}
 	b.WriteString(`The builder's lint runs on save — an invalid or un-pinned edit is refused.</div>`)
 	b.WriteString(`</form>`)
-	s.writeToolsTable(b, row.EditID) // sibling of the save form — forms never nest
+	b.WriteString(`</details>`)
 	b.WriteString(`</div>`)
 }
 

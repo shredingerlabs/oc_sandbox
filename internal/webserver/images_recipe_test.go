@@ -127,6 +127,15 @@ func TestImagesRecipeEditorOpen(t *testing.T) {
 	if !strings.Contains(resp, string(raw)) && !strings.Contains(resp, string(raw)) {
 		t.Fatal("editor textarea must carry the recipe content")
 	}
+	// The raw editor hides behind the "Edit raw file" disclosure, which
+	// renders beneath the tools table — the row's default view.
+	if !strings.Contains(resp, `<details class="raw-edit">`) ||
+		!strings.Contains(resp, "Edit raw file") {
+		t.Fatal("the raw editor must hide behind the Edit raw file disclosure")
+	}
+	if i, j := strings.Index(resp, "Tools in this recipe"), strings.Index(resp, "Edit raw file"); i < 0 || j < 0 || i > j {
+		t.Fatal("the tools table must render above the raw editor's disclosure")
+	}
 	if !strings.Contains(resp, "ephemeral by design") {
 		t.Fatal("shipped-row editor must carry the ephemeral durability copy")
 	}

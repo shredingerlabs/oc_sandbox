@@ -124,6 +124,9 @@ func TestImagesRecipeEditorToolsEdge(t *testing.T) {
 	if strings.Contains(out, "Tools in this recipe") {
 		t.Fatal("an invalid recipe renders no tools table")
 	}
+	if !strings.Contains(out, "Edit raw file") {
+		t.Fatal("an invalid recipe must still reach the raw editor — fixing it is the point")
+	}
 }
 
 // Apply (POST /images/recipe/pin) bumps the pin in place through the
