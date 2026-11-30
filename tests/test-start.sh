@@ -388,10 +388,25 @@ jq -e '.custom.keep' "$cfg" > /dev/null
 # Idle-Eviction-Seed (Second-Tab-Modell-Bug): start.sh migrates before every
 # container start and seeds the override so the location never gets evicted.
 jq -e '.experimental.location_idle_timeout == false' "$cfg" > /dev/null
+# CBM-HOME-Seed: der Service bootet mit HOME=/home/dev/workspace (ADR-0024-
+# Registration-Pin); CBM erbt es und verweigert dann Indexieren/Watchen des
+# Workspace selbst ("$HOME"-Klassifier-Deny). Der Seed stellt das echte
+# User-Home für den CBM-MCP-Server wieder her.
+jq -e '.mcp.servers["codebase-memory-mcp"].environment.HOME == "/home/dev"' "$cfg" > /dev/null
 # Idempotent: second start does not rewrite.
 touch -d "2026-01-01" "$cfg"
 bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1
 [[ "$(stat -c '%y' "$cfg")" == "2026-01-01 00:00:00.000000000 +0000" ]]
+# CBM-HOME-Seed, absent-key-only: environment ohne HOME bekommt HOME dazu,
+# eine eigene HOME-Setzung des Nutzers bleibt unangetastet.
+jq '.mcp.servers["codebase-memory-mcp"].environment = {"LOG_LEVEL":"x"}' "$cfg" > "$cfg.tmp" \
+  && mv "$cfg.tmp" "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1
+jq -e '.mcp.servers["codebase-memory-mcp"].environment == {"LOG_LEVEL":"x","HOME":"/home/dev"}' "$cfg" > /dev/null
+jq '.mcp.servers["codebase-memory-mcp"].environment = {"HOME":"/opt/userhome"}' "$cfg" > "$cfg.tmp" \
+  && mv "$cfg.tmp" "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1
+jq -e '.mcp.servers["codebase-memory-mcp"].environment.HOME == "/opt/userhome"' "$cfg" > /dev/null
 printf 'start v2 config migration tests passed\n'
 
 # --- search_mode (ADR 0026) ------------------------------------------------------

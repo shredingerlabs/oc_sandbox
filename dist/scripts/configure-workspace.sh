@@ -103,9 +103,10 @@ credential_file_ref() {
 # the config's shape (mixed v2-config/auth.json states are covered too);
 # auth.json is renamed aside afterwards. On every run the config is also
 # seeded with the idle-eviction override (experimental.location_idle_timeout:
-# false) and each existing modelsDiscovery section with the slow-discovery
-# self-heal (timeoutMs: 15000), both absent-key-only so a user's own value
-# wins. Idempotent: the config is only rewritten when its content changes.
+# false), each existing modelsDiscovery section with the slow-discovery
+# self-heal (timeoutMs: 15000), and the CBM MCP server with HOME=/home/dev,
+# all absent-key-only so a user's own value wins. Idempotent: the config is
+# only rewritten when its content changes.
 migrate_opencode_config() {
   local workspace_path="$1"
   local config_file="${workspace_path}/.opencode_config/opencode.json"
@@ -154,6 +155,11 @@ migrate_opencode_config() {
   # Absent-key-only: a user's own location_idle_timeout override (duration
   # or false) and a user-set modelsDiscovery.timeoutMs are never touched;
   # provider sections without modelsDiscovery stay untouched entirely.
+  # The CBM HOME seed restores the real user home for the CBM MCP server
+  # only: the detached service boots with HOME=/home/dev/workspace (ADR 0024
+  # registration pin), CBM inherits it and then refuses to index or watch the
+  # workspace itself ("path is a home ... directory" — its classifier denies
+  # $HOME as an index root). A user-set environment.HOME is never touched.
   if [[ -n "$doc" ]]; then
     doc=$(printf '%s' "$doc" | jq '
       (if has("experimental") and ((.experimental | type) == "object") and (.experimental | has("location_idle_timeout") | not)
@@ -168,7 +174,16 @@ migrate_opencode_config() {
                    and (.value.settings.modelsDiscovery | has("timeoutMs") | not)
                 then .value.settings.modelsDiscovery.timeoutMs = 15000
                 else . end)
-         else . end)') || die "Seeding the idle-eviction override into opencode.json failed"
+         else . end)
+      | (if ((.mcp.servers["codebase-memory-mcp"]? // null) | type) == "object"
+          and ((.mcp.servers["codebase-memory-mcp"].environment? // null) | type) == "object"
+          and (.mcp.servers["codebase-memory-mcp"].environment | has("HOME") | not)
+         then .mcp.servers["codebase-memory-mcp"].environment.HOME = "/home/dev"
+         elif ((.mcp.servers["codebase-memory-mcp"]? // null) | type) == "object"
+          and (((.mcp.servers["codebase-memory-mcp"] | has("environment") | not)
+                or .mcp.servers["codebase-memory-mcp"].environment == null))
+         then .mcp.servers["codebase-memory-mcp"].environment = {HOME: "/home/dev"}
+         else . end)') || die "Seeding the config overrides into opencode.json failed"
   fi
 
   # Credential extraction: legacy auth.json {id: {type: "api", key}} moves

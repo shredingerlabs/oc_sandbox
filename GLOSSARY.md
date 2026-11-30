@@ -296,7 +296,7 @@ _Avoid_: rebuild image, proxy restart (restart is the workspace-container op, AD
 ### Search & dictation
 
 **CBM (codebase-memory-mcp)**:
-Knowledge-graph indexing tool. Uses `auto_index` and `auto_watch` config (persisted to `.cbm_cache/`) instead of manual entrypoint hooks. UI variant is always installed; `--cbm_ui` flag toggles runtime behavior only.
+Knowledge-graph indexing tool. Uses `auto_index` and `auto_watch` config (persisted to `.cbm_cache/`) instead of manual entrypoint hooks. UI variant is always installed; `--cbm_ui` flag toggles runtime behavior only. The MCP server runs with `HOME=/home/dev` (seeded `environment` in the OpenCode config): CBM's classifier denies a path equal to `$HOME` as an index root, so inheriting the service's pinned `HOME=/home/dev/workspace` would make the workspace itself unindexable and unwatchable.
 
 **websearch**:
 OpenCode's built-in web-search tool, active in every sandboxed OpenCode instance whose search mode is websearch (see search_mode) via the `OPENCODE_ENABLE_EXA=1` and `OPENCODE_ENABLE_PARALLEL=1` container env vars set by start.sh, with `"websearch": {"provider": "random"}` seeded into the OpenCode config (random backend pick, auto-switch on rate limit). Needs no API key. Backend endpoints are Exa (`https://mcp.exa.ai/mcp`) and Parallel (`https://search.parallel.ai/mcp`); `OPENCODE_WEBSEARCH_PROVIDER=exa`/`parallel` env or config pin overrides the random pick. Under `--use_proxy` it requires the squid allowlist entries `mcp.exa.ai` and `search.parallel.ai`.

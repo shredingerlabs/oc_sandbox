@@ -19,7 +19,8 @@
     "servers": {
       "codebase-memory-mcp": {
         "type": "local",
-        "command": ["/usr/local/bin/codebase-memory-mcp"]
+        "command": ["/usr/local/bin/codebase-memory-mcp"],
+        "environment": { "HOME": "/home/dev" }
       },
       "context7": {
         "type": "remote",

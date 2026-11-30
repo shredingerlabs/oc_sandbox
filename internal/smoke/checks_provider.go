@@ -511,6 +511,7 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 		MCP struct {
 			Servers map[string]struct {
 				Type string `json:"type"`
+				Environment map[string]string `json:"environment"`
 			} `json:"servers"`
 		} `json:"mcp"`
 	}
@@ -552,6 +553,16 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 	// location's services are never evicted for idleness.
 	if idle, ok := doc.Experimental.LocationIdleTimeout.(bool); !ok || idle != false {
 		fail += fmt.Sprintf(" experimental.location_idle_timeout %v, want false (idle-eviction seed)", doc.Experimental.LocationIdleTimeout)
+	}
+	// The CBM HOME seed rides the same paths: without it the CBM MCP server
+	// inherits the service's pinned HOME=/home/dev/workspace and CBM then
+	// refuses to index or watch the workspace ("$HOME" classifier deny).
+	// Checked only when the CBM server entry exists (a merged foreign config
+	// may not carry one).
+	if srv, ok := doc.MCP.Servers["codebase-memory-mcp"]; ok {
+		if env := srv.Environment["HOME"]; env != "/home/dev" {
+			fail += fmt.Sprintf(" mcp.servers[\"codebase-memory-mcp\"].environment.HOME %q, want /home/dev (CBM HOME seed)", env)
+		}
 	}
 	hasDiscovery := false
 	for _, pl := range doc.Plugins {
