@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/shredingerlabs/oc-sandbox/internal/cmdrun"
@@ -362,6 +363,30 @@ func TestNativeProbeUnreachableHosts(t *testing.T) {
 // noProxy is the proxy-free resolver — the ProxyFromEnvironment shape
 // on a host with no proxy environment.
 func noProxy(*http.Request) (*url.URL, error) { return nil, nil }
+
+// The native probe's transient-failure path: one failed sample must not
+// refuse a build — a multi-edge origin (packages.ros.org serves from
+// several OSRF mirrors) drops or slow-answers an individual probe while
+// the host is perfectly buildable (its own fetch retries, the user's
+// curl reaches it). The probe re-samples a failed host once after a
+// short pause; both samples must fail to name it unreachable (a false
+// green is recoverable; a false red blocks work).
+func TestNativeProbeRetriesTransientFailure(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		if hits.Add(1) == 1 {
+			panic(http.ErrAbortHandler) // the first sample dies mid-response
+		}
+	}))
+	defer srv.Close()
+	h := strings.TrimPrefix(srv.URL, "http://")
+	if bad := probeHosts([]string{h}, noProxy); len(bad) != 0 {
+		t.Fatalf("unreachable = %v, want the transient failure retried", bad)
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("samples = %d, want the one retry", hits.Load())
+	}
+}
 
 // The native probe's redirect path: a host that answers — a redirect
 // included ("any response proves the route") — must be proven without

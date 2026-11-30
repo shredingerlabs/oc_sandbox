@@ -58,6 +58,12 @@ const (
 
 	// netProbeTimeout bounds one HEAD — the §7 "short timeout".
 	netProbeTimeout = 3 * time.Second
+
+	// The probe's sampling: two samples per host (one retry after the
+	// pause) — a transient blip failing one sample must not refuse a
+	// build the fetch, which retries, would happily run.
+	probeAttempts   = 2
+	probeRetryPause = 250 * time.Millisecond
 )
 
 // buildPlan is what one builder invocation will actually build (lazy —
@@ -438,14 +444,36 @@ func probeHosts(hosts []string, proxy func(*http.Request) (*url.URL, error)) []s
 		if h == "" {
 			continue
 		}
-		resp, err := client.Head("http://" + h + "/")
-		if err != nil {
+		if !headAnswers(client, h) {
 			unreachable = append(unreachable, h)
+		}
+	}
+	return unreachable
+}
+
+// headAnswers samples one host's route: the HEAD's transport outcome —
+// any response (a redirect or an error status included) answers; a
+// transport error does not. A failed sample is retried once after a
+// short pause: a multi-edge origin (packages.ros.org serves from
+// several OSRF mirrors) drops or slow-answers individual probes while
+// the host is perfectly buildable, and one sample's transient (a SYN
+// loss, a DNS hiccup, a slow edge) must not refuse a build the fetch —
+// which retries — would happily run. A false green is recoverable; a
+// false red blocks work. Both samples failing names the host
+// unreachable; the client's per-sample timeout bounds the wait.
+func headAnswers(client *http.Client, host string) bool {
+	for attempt := range probeAttempts {
+		if attempt > 0 {
+			time.Sleep(probeRetryPause)
+		}
+		resp, err := client.Head("http://" + host + "/")
+		if err != nil {
 			continue
 		}
 		resp.Body.Close()
+		return true
 	}
-	return unreachable
+	return false
 }
 
 // preflightBuild runs the §7 preflight family for one builder op —
