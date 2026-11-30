@@ -94,7 +94,6 @@
       document.querySelectorAll(".tree [data-nav]").forEach(function (b) {
         b.classList.toggle("active", b === btn);
       });
-      if (btn.hasAttribute("hx-get")) return; // htmx swaps its own fragment in (Update, #160)
       var nav = btn.dataset.nav;
       currentNav = nav;
       setTitle(nav);
@@ -106,6 +105,12 @@
       // htmx-swapped screen) is open swapped the view to the stale
       // screen — the create Build now switched to Settings → Images.
       currentScreen = null;
+      // htmx swaps its own fragment in (Update, #160) — after the state
+      // updates above. The early return used to sit first, so the update
+      // menu kept a stale currentNav/currentScreen and the next
+      // workspace SSE event swapped it away (the ws-open reactive cards
+      // or the stale loadScreen fallback).
+      if (btn.hasAttribute("hx-get")) return;
       // Workspace → Open (#153): the card grid loads as a fragment.
       if (nav === "ws-open" && window.htmx) {
         renderWorkspaces();

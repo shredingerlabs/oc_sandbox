@@ -260,6 +260,19 @@ func TestFrontendWorkspaceEventNeverLoadsStaleScreen(t *testing.T) {
 	if !strings.Contains(create, "currentScreen = null;") {
 		t.Fatal("onCreateWorkspace must clear currentScreen before the htmx wizard reload — same stale-swap path")
 	}
+	// the hx-get early return (Update, #160) must sit after the state
+	// updates: it used to skip currentNav/setTitle/currentScreen, so a
+	// workspace SSE event while the update menu was open fired the
+	// ws-open reactive cards (stale currentNav) or the stale loadScreen
+	// fallback — the menu was swapped away by the same stale-state
+	// family the wizard died of.
+	hx := strings.Index(nav, `hasAttribute("hx-get")`)
+	for _, want := range [...]string{"currentNav = nav", "currentScreen = null;"} {
+		at := strings.Index(nav, want)
+		if at < 0 || at > hx {
+			t.Fatalf("the nav handler must update %q before the hx-get early return — the update menu would be swapped away by the next workspace SSE event", want)
+		}
+	}
 	// the dispatch keeps the guard (the clear is what makes it honest):
 	// the fallback still requires a currentScreen and a clean form.
 	if !strings.Contains(js, "currentScreen && !screenDirty()") {
