@@ -362,6 +362,86 @@ mkdir -p %s
 		}
 	}
 
+	// Absent-key-only pins: a user's own location_idle_timeout override
+	// (any value) and a user-set modelsDiscovery.timeoutMs survive the
+	// migration untouched; an explicit null experimental is no user value
+	// and still gets the seed.
+	pin := filepath.Join(sub, "ws", "pin")
+	if err := os.MkdirAll(filepath.Join(pin, ".opencode_config"), 0o755); err != nil {
+		p.reasonf("prepare pin: %v", err)
+		return p.finish()
+	}
+	pinConfig := `{"experimental":{"location_idle_timeout":"90m"},` +
+		`"providers":{"kept":{"package":"@opencode/ai/providers/openai-compatible","name":"Kept",` +
+		`"settings":{"baseURL":"https://k.example.com/v1","modelsDiscovery":{"enabled":true,"timeoutMs":9999}}}}}`
+	if err := os.WriteFile(filepath.Join(pin, ".opencode_config", "opencode.json"), []byte(pinConfig), 0o644); err != nil {
+		p.reasonf("pin seed: %v", err)
+		return p.finish()
+	}
+	if out, err := cfg("", fmt.Sprintf(`
+@CONFIG@ migrate-opencode-config %s || exit 1
+`, shPath(pin))); err != nil {
+		p.reasonf("pin migration failed: %v out=%s", err, out)
+		return p.finish()
+	}
+	pinRaw, err := os.ReadFile(filepath.Join(pin, ".opencode_config", "opencode.json"))
+	if err != nil {
+		p.reasonf("pin config read: %v", err)
+		return p.finish()
+	}
+	var pinDoc struct {
+		Experimental struct {
+			LocationIdleTimeout any `json:"location_idle_timeout"`
+		} `json:"experimental"`
+		Providers map[string]struct {
+			Settings struct {
+				ModelsDiscovery struct {
+					TimeoutMs int `json:"timeoutMs"`
+				} `json:"modelsDiscovery"`
+			} `json:"settings"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(pinRaw, &pinDoc); err != nil {
+		p.reasonf("pin config not valid: %v", err)
+	} else {
+		if v, _ := pinDoc.Experimental.LocationIdleTimeout.(string); v != "90m" {
+			p.reasonf("user override clobbered: experimental.location_idle_timeout = %v, want \"90m\"", pinDoc.Experimental.LocationIdleTimeout)
+		}
+		if ms := pinDoc.Providers["kept"].Settings.ModelsDiscovery.TimeoutMs; ms != 9999 {
+			p.reasonf("user timeoutMs clobbered: %d, want 9999", ms)
+		}
+	}
+	nullExp := filepath.Join(sub, "ws", "nullexp")
+	if err := os.MkdirAll(filepath.Join(nullExp, ".opencode_config"), 0o755); err != nil {
+		p.reasonf("prepare nullexp: %v", err)
+		return p.finish()
+	}
+	if err := os.WriteFile(filepath.Join(nullExp, ".opencode_config", "opencode.json"), []byte(`{"experimental":null,"custom":{}}`), 0o644); err != nil {
+		p.reasonf("nullexp seed: %v", err)
+		return p.finish()
+	}
+	if out, err := cfg("", fmt.Sprintf(`
+@CONFIG@ migrate-opencode-config %s || exit 1
+`, shPath(nullExp))); err != nil {
+		p.reasonf("nullexp migration failed: %v out=%s", err, out)
+		return p.finish()
+	}
+	if b, err := os.ReadFile(filepath.Join(nullExp, ".opencode_config", "opencode.json")); err != nil {
+		p.reasonf("nullexp config read: %v", err)
+	} else {
+		var neDoc struct {
+			Experimental struct {
+				LocationIdleTimeout any `json:"location_idle_timeout"`
+			} `json:"experimental"`
+			Custom map[string]any `json:"custom"`
+		}
+		if err := json.Unmarshal(b, &neDoc); err != nil {
+			p.reasonf("nullexp config not valid: %v", err)
+		} else if v, ok := neDoc.Experimental.LocationIdleTimeout.(bool); !ok || v != false || neDoc.Custom == nil {
+			p.reasonf("null experimental not seeded / foreign key lost: %s", b)
+		}
+	}
+
 	// The GWDG preset (template + subcommand shape) is gone.
 	if _, err := os.Stat(filepath.Join(root, "dist", "templates", "opencode", "opencode-gwdg.json")); !os.IsNotExist(err) {
 		p.reasonf("templates/opencode/opencode-gwdg.json still exists")
@@ -407,6 +487,7 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 				ModelsDiscovery struct {
 					Enabled        bool `json:"enabled"`
 					SmartModelName bool `json:"smartModelName"`
+					TimeoutMs      int  `json:"timeoutMs"`
 					Models         struct {
 						ExcludeBy []struct {
 							Field string `json:"field"`
@@ -420,6 +501,9 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 				} `json:"modelsDiscovery"`
 			} `json:"settings"`
 		} `json:"providers"`
+		Experimental struct {
+			LocationIdleTimeout any `json:"location_idle_timeout"`
+		} `json:"experimental"`
 		Permissions []struct {
 			Action   string `json:"action"`
 			Resource string `json:"resource"`
@@ -447,6 +531,8 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 		fail += " settings differ"
 	case !blk.Settings.ModelsDiscovery.Enabled || !blk.Settings.ModelsDiscovery.SmartModelName:
 		fail += " modelsDiscovery keys differ"
+	case blk.Settings.ModelsDiscovery.TimeoutMs != 15000:
+		fail += fmt.Sprintf(" modelsDiscovery timeoutMs %d, want 15000 (slow-discovery self-heal)", blk.Settings.ModelsDiscovery.TimeoutMs)
 	case !blk.Settings.ModelsDiscovery.Cache.Enabled || blk.Settings.ModelsDiscovery.Cache.TTLSeconds != 3600:
 		fail += " cache keys differ"
 	case len(blk.Settings.ModelsDiscovery.Models.ExcludeBy) != 1 ||
@@ -460,6 +546,12 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 		}
 	} else if blk.Settings.APIKey != credRef {
 		fail += fmt.Sprintf(" apiKey %q, want %q", blk.Settings.APIKey, credRef)
+	}
+	// The idle-eviction seed rides every migrated/built config (the
+	// second-tab boot race, workspace web view): a seeded false means the
+	// location's services are never evicted for idleness.
+	if idle, ok := doc.Experimental.LocationIdleTimeout.(bool); !ok || idle != false {
+		fail += fmt.Sprintf(" experimental.location_idle_timeout %v, want false (idle-eviction seed)", doc.Experimental.LocationIdleTimeout)
 	}
 	hasDiscovery := false
 	for _, pl := range doc.Plugins {

@@ -217,6 +217,8 @@ jq -e 'all(.permissions[]; .action != "external_directory" or .resource != "*" o
   "$oc_json" > /dev/null
 # Basis-Seed bleibt erhalten
 jq -e '.mcp.servers["codebase-memory-mcp"], .websearch' "$oc_json" > /dev/null
+# Idle-Eviction-Seed aus dem Template (Second-Tab-Modell-Bug)
+jq -e '.experimental.location_idle_timeout == false' "$oc_json" > /dev/null
 
 # .gitignore: PKM-Einträge angehängt, ohne Duplikate
 for entry in '.obsidian/workspace*.json' '.obsidian/cache' '.trash/' '.DS_Store'; do

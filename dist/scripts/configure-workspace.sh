@@ -101,8 +101,11 @@ credential_file_ref() {
 # into per-provider credential files and wired as settings.apiKey
 # {file:...} references where a provider section lacks one — independent of
 # the config's shape (mixed v2-config/auth.json states are covered too);
-# auth.json is renamed aside afterwards. Idempotent: the config is only
-# rewritten when its content changes.
+# auth.json is renamed aside afterwards. On every run the config is also
+# seeded with the idle-eviction override (experimental.location_idle_timeout:
+# false) and each existing modelsDiscovery section with the slow-discovery
+# self-heal (timeoutMs: 15000), both absent-key-only so a user's own value
+# wins. Idempotent: the config is only rewritten when its content changes.
 migrate_opencode_config() {
   local workspace_path="$1"
   local config_file="${workspace_path}/.opencode_config/opencode.json"
@@ -145,6 +148,27 @@ migrate_opencode_config() {
     | del(.provider) | del(.plugin) | del(.permission)
   ') || die "Migrating opencode.json to the v2 schema failed"
     fi
+  fi
+
+  # The idle-eviction seed (why: the function header above + ADR 0025).
+  # Absent-key-only: a user's own location_idle_timeout override (duration
+  # or false) and a user-set modelsDiscovery.timeoutMs are never touched;
+  # provider sections without modelsDiscovery stay untouched entirely.
+  if [[ -n "$doc" ]]; then
+    doc=$(printf '%s' "$doc" | jq '
+      (if has("experimental") and ((.experimental | type) == "object") and (.experimental | has("location_idle_timeout") | not)
+       then .experimental.location_idle_timeout = false
+       elif (has("experimental") | not) or .experimental == null
+       then .experimental = {location_idle_timeout: false}
+       else . end)
+      | (if has("providers") and ((.providers | type) == "object")
+         then .providers |= with_entries(
+                if ((.value.settings? // null) | type) == "object"
+                   and ((.value.settings.modelsDiscovery? // null) | type) == "object"
+                   and (.value.settings.modelsDiscovery | has("timeoutMs") | not)
+                then .value.settings.modelsDiscovery.timeoutMs = 15000
+                else . end)
+         else . end)') || die "Seeding the idle-eviction override into opencode.json failed"
   fi
 
   # Credential extraction: legacy auth.json {id: {type: "api", key}} moves
@@ -359,7 +383,10 @@ cmd_ai_provider() {
 # plus plugin plus the provider block. Merging replaces older versions of an
 # injected plugin (same name@, different version — a config written by an
 # earlier release keeps pinning @2.0.0/@1.5.3) instead of accumulating; The modelsDiscovery options keep the
-# unchanged GWDG-era settings; the apiKey is a {file:...} reference to the
+# unchanged GWDG-era settings and add the slow-discovery self-heal
+# (timeoutMs: 15000 — an endpoint slower than the plugin's 3s default
+# self-heals via provider.updated instead of zero-filling the provider);
+# the apiKey is a {file:...} reference to the
 # provider's credential file and is only written when that file exists.
 cmd_opencode_config() {
   local workspace_path="" p_id="" name="" endpoint=""
@@ -401,6 +428,7 @@ cmd_opencode_config() {
          modelsDiscovery: {
            enabled: true,
            smartModelName: true,
+           timeoutMs: 15000,
            models: {
              excludeBy: [
                {field: "id", match: "embed|e5-|bge-|gte-|nomic-|instructor|rerank"}

@@ -385,6 +385,9 @@ jq -e '.custom.keep' "$cfg" > /dev/null
 [[ ! -e "$test_home/.opencode_data/auth.json" ]]
 [[ -e "$test_home/.opencode_data/auth.json.v1-migrated" ]]
 [[ "$(stat -c '%a' "$test_home/.opencode_data/credentials/legacy")" == "600" ]]
+# Idle-Eviction-Seed (Second-Tab-Modell-Bug): start.sh migrates before every
+# container start and seeds the override so the location never gets evicted.
+jq -e '.experimental.location_idle_timeout == false' "$cfg" > /dev/null
 # Idempotent: second start does not rewrite.
 touch -d "2026-01-01" "$cfg"
 bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1

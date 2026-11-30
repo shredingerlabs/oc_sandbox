@@ -49,6 +49,18 @@ to the v2 schema and migrate existing projects automatically:
   injected plugin (same name, other version — previously the pinned
   `@2.1.0` joined release-older `@2.0.0`/`@1.5.3` entries via `unique`);
   migration still preserves plugin pins verbatim.
+- **Idle-eviction seed (amendment — the workspace web view's second-tab
+  race)**: opencode v2 evicts a location's services after 60 idle minutes;
+  the next web tab then races the location reboot and can render with no
+  models (workspace unselectable until a full reload). The migration hook
+  seeds `experimental.location_idle_timeout: false` into every existing
+  `opencode.json` and the template seeds it for fresh ones — absent-key
+  only, an existing user override (duration or false) is never touched.
+  The same hook seeds `timeoutMs: 15000` into every existing
+  `settings.modelsDiscovery` (the generated provider block carries it
+  too): an endpoint slower than the plugin's 3 s default then self-heals
+  via `provider.updated` instead of zero-filling the provider's model
+  list.
 
 ## Considered Options
 
@@ -91,9 +103,10 @@ to the v2 schema and migrate existing projects automatically:
   (`providers.<id>` now); the credential file replaces `auth.json` as the
   token store (ADR 0022/0023 semantics unchanged otherwise).
 - Smoke phase A7 re-pins the v2 shapes, the credential file (including the
-  `{file:...}` reference) and the migration path; the bash-era `auth.json`
-  fixture checks keep verifying that legacy files are read without
-  mutation.
+  `{file:...}` reference), the migration path and the idle-eviction seeds
+  (template, migration hook, generated `timeoutMs`); the bash-era
+  `auth.json` fixture checks keep verifying that legacy files are read
+  without mutation.
 
 Considered options rejected for the modelsDiscovery options themselves:
 none — the GWDG-era values (enabled, smartModelName, excludeBy, cache
