@@ -124,22 +124,23 @@ func checkWebUISettings(home, root string) Item {
 		}
 	}
 
-	// Standard screen: the Standard rows render, the Advanced rows are
-	// absent from the markup (the matrix hides them server-side), and
-	// the setup-retry link + next-start note are present. A13 left the
-	// shared smoke home in advanced mode — Standard is asserted from the
-	// default mode.
+	// Standard screen: the Standard rows render (the dictation switch
+	// shows in Standard since the ADR-0036 amendment), the remaining
+	// Advanced rows are absent from the markup (the matrix hides them
+	// server-side), and the setup-retry link + next-start note are
+	// present. A13 left the shared smoke home in advanced mode — Standard
+	// is asserted from the default mode.
 	post(s.URL()+"settings", map[string]string{"display_mode": "standard"})
 	_, stdBody := getURL(s.URL() + "workspaces/mural/settings")
 	for _, want := range []string{
 		`data-screen="ws-settings"`, `data-row="provider"`, `data-row="vcs"`,
-		`data-act="setup-retry"`, `presets, see Advanced`, `next start`,
+		`name="use_stt"`, `data-act="setup-retry"`, `presets, see Advanced`, `next start`,
 	} {
 		if !strings.Contains(stdBody, want) {
 			p.reasonf("Standard settings screen missing %q", want)
 		}
 	}
-	for _, hidden := range []string{`data-row="edition"`, `data-row="start_option"`, `data-row="proxy"`, `data-row="hil"`, `>dictation<`} {
+	for _, hidden := range []string{`data-row="edition"`, `data-row="start_option"`, `name="proxy"`, `name="hil"`, `name="cbm_ui"`, `name="offline"`} {
 		if strings.Contains(stdBody, hidden) {
 			p.reasonf("Standard must hide %s (matrix §6)", hidden)
 		}
@@ -190,7 +191,7 @@ func checkWebUISettings(home, root string) Item {
 	post(s.URL()+"settings", map[string]string{"display_mode": "standard"})
 	_, std2 := getURL(s.URL() + "workspaces/mural/settings")
 	if strings.Contains(std2, `data-row="edition"`) {
-		p.reasonf("Standard re-render must show no settings rows")
+		p.reasonf("Standard re-render must show no toolchain row")
 	}
 	post(s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 	_, adv2 := getURL(s.URL() + "workspaces/mural/settings")

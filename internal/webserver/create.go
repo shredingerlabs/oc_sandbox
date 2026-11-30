@@ -151,9 +151,13 @@ var wizardTemplate = template.Must(template.New("wizard").
         <label class="switch">offline<input type="checkbox" name="offline" value="on" {{if .Offline}}checked{{end}}><i></i></label>
         <label class="switch">CBM-UI<input type="checkbox" name="cbm_ui" value="on" {{if .CBMUI}}checked{{end}}><i></i></label>
         <label class="switch">HIL<input type="checkbox" name="hil" value="on" {{if .HIL}}checked{{end}}><i></i></label>
-        <label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>
       </span>
       <div class="sub">start.sh flags — apply on next start (presets, not pinning: the stored config stays the truth).</div>
+    </div>
+    <div class="row" data-row="stt">
+      <span class="label">Dictation</span>
+      <label class="switch"><input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>
+      <div class="sub">local speech-to-text member — applies on next start</div>
     </div>
     <div class="row" data-row="search" data-advanced-only>
       <span class="label">Search</span>
@@ -286,7 +290,7 @@ func wizardDefaults() wizardForm {
 		Provider:    "none",
 		StartOption: "web",
 		SearchMode:  "searxng",
-		STT:         true, // dictation preset ON (the sandboxcfg.Create default)
+		STT:         false, // dictation default OFF (ADR-0036 amendment; the sandboxcfg.Create default)
 	}
 }
 
@@ -578,6 +582,13 @@ func (s *Server) renderConfirm(w http.ResponseWriter, r *http.Request, f wizardF
 	}
 	lines = append(lines,
 		"search: "+f.SearchMode,
+		// the mode presets, always shown — proxy/stt ride images to
+		// build, HIL rides hardware access; confirmed knowingly
+		"proxy: "+onOff(f.Proxy),
+		"offline: "+onOff(f.Offline),
+		"CBM-UI: "+onOff(f.CBMUI),
+		"HIL: "+onOff(f.HIL),
+		"dictation: "+onOff(f.STT),
 		"VCS tracking: "+s.wizardVCSTracking(f),
 	)
 	if p, ok := s.wizardProvider(f.Provider); ok {
@@ -625,6 +636,14 @@ func sortedFormKeys(vs url.Values) []string {
 	return keys
 }
 
+// onOff renders a boolean switch state for the confirm summary lines.
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
 // parseWizardForm reads the wizard payload into the rendered state,
 // applying the §6 presets where a row is absent.
 func (s *Server) parseWizardForm(r *http.Request) wizardForm {
@@ -657,7 +676,7 @@ func (s *Server) parseWizardForm(r *http.Request) wizardForm {
 	f.Offline = r.PostFormValue("offline") == "on"
 	f.CBMUI = r.PostFormValue("cbm_ui") == "on"
 	f.HIL = r.PostFormValue("hil") == "on"
-	f.STT = r.PostFormValue("use_stt") == "on" // absent (row hidden AND stripped) keeps the ON default
+	f.STT = r.PostFormValue("use_stt") == "on" // absent (fieldless post) keeps the OFF default
 	f.STTPresent = r.PostFormValue("use_stt_present") == "1"
 	return f
 }
@@ -762,8 +781,8 @@ type createChain struct {
 	proxy  bool
 	stt    bool // the dictation preset (use_stt, NOT a container mode)
 	// sttPresent carries the wizard row's rendered sentinel (D9): the
-	// patch writes use_stt only when the row rendered, so a Standard
-	// post without the fields keeps the Create default (never re-imposes).
+	// patch writes use_stt only when the row rendered, so a fieldless
+	// post keeps the Create default (OFF since the ADR-0036 amendment).
 	sttPresent bool
 	build      bool // Build now decision (the row only drives visibility)
 }

@@ -230,9 +230,10 @@ func Create(home, path string, toolchains []string, modes []string, startOption,
 		{Key: "workspace_source", Val: "empty"},
 		{Key: "repo_url", Val: ""},
 		{Key: "search_mode", Val: searchMode},
-		// Dictation is preselected ON at creation (spec story 15); the
-		// advanced-only settings row patches it back to false on opt-out.
-		{Key: "use_stt", Val: true},
+		// Dictation records OFF at creation (ADR-0036 amendment: the
+		// oc-stt member costs ~≤1.5 GB RAM — the switch, Standard-visible
+		// now, opts workspaces in explicitly).
+		{Key: "use_stt", Val: false},
 		{Key: "setup_clone_complete", Val: false},
 		{Key: "setup_cbm_complete", Val: false},
 		{Key: "setup_skills_complete", Val: false},

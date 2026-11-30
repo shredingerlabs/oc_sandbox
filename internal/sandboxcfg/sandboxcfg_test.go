@@ -31,7 +31,7 @@ const goldenCreate = `{
   "workspace_source": "empty",
   "repo_url": "",
   "search_mode": "websearch",
-  "use_stt": true,
+  "use_stt": false,
   "setup_clone_complete": false,
   "setup_cbm_complete": false,
   "setup_skills_complete": false,
@@ -182,15 +182,16 @@ func TestPatchStringAppendsNewKeyAtEndAndKeepsOrder(t *testing.T) {
 	}
 }
 
-// Dictation toggle (#164/#166): Create preselects ON (spec story 15);
-// pre-feature workspaces without the key read OFF.
-func TestUseSttCreateOnAbsentOff(t *testing.T) {
+// Dictation toggle (#164/#166; ADR-0036 amendment): Create records OFF —
+// the oc-stt member must not grow every new workspace's RAM by default;
+// pre-feature workspaces without the key read OFF too.
+func TestUseSttCreateOffAbsentOff(t *testing.T) {
 	home, cfgPath := setupProject(t)
 	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", SearchWebsearch); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := readWithManifest(t, cfgPath); err != nil || !c.UseStt {
-		t.Fatalf("Create must record use_stt true: %+v err %v", c, err)
+	if c, err := readWithManifest(t, cfgPath); err != nil || c.UseStt {
+		t.Fatalf("Create must record use_stt false: %+v err %v", c, err)
 	}
 	legacy := filepath.Join(t.TempDir(), "legacy.json")
 	if err := os.WriteFile(legacy, []byte("{\"container_edition\": \"web\"}"), 0o644); err != nil {

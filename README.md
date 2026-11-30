@@ -318,11 +318,12 @@ own machine. See ADR-0036.
 Dictation is governed by a per-workspace toggle (`use_stt` in
 `sandbox_config.json`), like the proxy toggle:
 
-- **Preselected ON for new workspaces** — the wizard row is advanced-only
-  (WebUI Standard display mode hides it and silently records the preset;
-  Advanced shows it like every other row).
-- **OFF for pre-feature workspaces** — enable it once in workspace settings;
-  this keeps their next start from silently growing RAM usage.
+- **OFF for new workspaces** (ADR-0036 amendment) — the wizard shows the
+  switch in both display modes; a running member costs ~≤1.5 GB RAM, so
+  dictation is an explicit opt-in. The create confirm lists every mode
+  preset, dictation included.
+- **OFF for pre-feature workspaces** — enable it once in workspace
+  settings; this keeps their next start from silently growing RAM usage.
 - **Applies on next container start**, never live.
 - **Offline runs exclude the member**: `--offline` starts no `oc-stt` member
   and publishes nothing (a silent skip, not an error).

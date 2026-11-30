@@ -155,7 +155,7 @@ func checkCreateChain(home, root string) Item {
 		p.reasonf("sandbox_config.json: %v", scErr)
 		return p.finish()
 	}
-	for _, want := range []string{`"start_option": "web"`, `"search_mode": "searxng"`, `"toolchains": [`, `"cpp"`, `"go"`, `"java"`, `"rust"`, `"use_stt": true`} {
+	for _, want := range []string{`"start_option": "web"`, `"search_mode": "searxng"`, `"toolchains": [`, `"cpp"`, `"go"`, `"java"`, `"rust"`, `"use_stt": false`} {
 		if !strings.Contains(string(sc), want) {
 			p.reasonf("sandbox_config.json misses %q", want)
 		}
@@ -172,9 +172,9 @@ func checkCreateChain(home, root string) Item {
 	}
 
 	// The wizard's dictation patch semantics (D9, second chain): a
-	// Standard-shaped post without use_stt fields never writes false —
-	// the Create default (use_stt: true) survives (asserted above). An
-	// Advanced post with the row rendered but unchecked writes false.
+	// fieldless post never writes true — the Create default (use_stt:
+	// false, ADR-0036 amendment) survives (asserted above). An unchecked
+	// post with the row rendered writes false explicitly.
 	vals2 := url.Values{
 		"source": {"blank"}, "name": {"smoke-ws-off"}, "agent": {"code"},
 		"vcs": {"Smoke GitHub"}, "vcs_token": {"smoke-vcs-token"}, "provider": {"none"},

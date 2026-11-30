@@ -23,17 +23,19 @@ var matrixCases = []struct {
 	wantHidden []string
 	wantHint   bool
 }{
-	{"ws-settings", config.DisplayStandard, nil,
-		[]string{"edition", "proxy", "search_mode", "offline", "cbm_ui", "hil", "stt"},
+	{"ws-settings", config.DisplayStandard,
+		[]string{"stt"}, // dictation shows in both modes (ADR-0036 amendment)
+		[]string{"edition", "proxy", "search_mode", "offline", "cbm_ui", "hil"},
 		true},
 	{"ws-settings", config.DisplayAdvanced,
 		[]string{"edition", "proxy", "search_mode", "offline", "cbm_ui", "hil", "stt"},
 		nil, false},
 	// New Workspace wizard (#156, §6): Standard hides the preset rows and
-	// the toolchain multi-select (the bundle row stays Standard-visible),
-	// Advanced reveals them all.
-	{"ws-new", config.DisplayStandard, nil,
-		[]string{"proxy", "search_mode", "offline", "cbm_ui", "hil", "stt", "toolchains"},
+	// the toolchain multi-select (the bundle row and the dictation row
+	// stay Standard-visible), Advanced reveals them all.
+	{"ws-new", config.DisplayStandard,
+		[]string{"stt"},
+		[]string{"proxy", "search_mode", "offline", "cbm_ui", "hil", "toolchains"},
 		true},
 	{"ws-new", config.DisplayAdvanced,
 		[]string{"proxy", "search_mode", "offline", "cbm_ui", "hil", "stt", "toolchains"},

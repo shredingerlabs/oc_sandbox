@@ -331,7 +331,7 @@ The per-workspace pod member `oc-stt-<container-id>` (image `oc-stt`, a dist/ Do
 _Avoid_: whisper container (the implementation), STT server (reads as one shared host instance — it is per-workspace), STT container.
 
 **dictation toggle**:
-The per-workspace yes/no setting recorded as `use_stt` in sandbox_config.json that turns dictation and its STT member on: preselected ON for new workspaces in both display modes (row visibility stays advanced-only like every other settings row — only the default state is auto-on), absent reads as OFF for pre-feature workspaces, and applies on next container start only (next-start apply).
+The per-workspace yes/no setting recorded as `use_stt` in sandbox_config.json that turns dictation and its STT member on: recorded OFF at creation (ADR-0036 amendment 2026-11-30 — the member costs ~≤1.5 GB RAM, so dictation is an explicit opt-in), visible in both display modes as a switch (own row in the New Workspace wizard, inside the Modes row in workspace settings), absent reads as OFF for pre-feature workspaces, and applies on next container start only (next-start apply).
 _Avoid_: STT mode (not a container_modes member), dictation setting, STT toggle.
 
 **dictation keybind**:

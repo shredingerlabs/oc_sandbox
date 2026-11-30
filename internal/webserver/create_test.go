@@ -315,8 +315,10 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 		`data-advanced-only`,                // #152 machinery: advanced-only rows marked
 		PresetsHint,                         // "presets, see Advanced" pointer
 		`Settings › VCS Tracker`,            // the catalog pointer sub (entries are managed there)
-		`name="use_stt" value="on" checked`, // #167: dictation preset ON (Create default)
-		`name="use_stt_present"`,            // the deactivation sentinel inside the row
+		`data-row="stt"`,                       // ADR-0036 amendment: dictation owns a Standard-visible row
+		`name="use_stt" value="on"`,            // the dictation switch …
+		`name="use_stt_present"`,               // … with its deactivation sentinel
+		`data-row="modes" data-advanced-only`,  // proxy/offline/CBM-UI/HIL stay advanced-only
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("wizard fragment misses %q", want)
@@ -334,6 +336,9 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 	}
 	if n := strings.Count(doc, `aria-pressed="true"`); n != 1 {
 		t.Errorf("bundle pressed chips = %d, want 1 (swdev)", n)
+	}
+	if strings.Contains(doc, `name="use_stt" value="on" checked`) {
+		t.Errorf("dictation preset must render unchecked (Create default OFF, ADR-0036 amendment)")
 	}
 	// inline catalog editing is gone in both modes (Settings › VCS
 	// Tracker / AI-Provider own the entries — the wizard only picks).
@@ -594,8 +599,8 @@ func TestCreateChainBlank(t *testing.T) {
 		len(cfg.ContainerModes) != 0 {
 		t.Fatalf("presets not recorded: %+v", cfg)
 	}
-	if !cfg.UseStt {
-		t.Fatalf("Create default ON must survive a post without use_stt fields: %+v", cfg)
+	if cfg.UseStt {
+		t.Fatalf("Create default OFF must survive a post without use_stt fields: %+v", cfg)
 	}
 
 	// the registry entry (workspaces.json, registered stopped)
@@ -609,12 +614,12 @@ func TestCreateChainBlank(t *testing.T) {
 	}
 }
 
-// The wizard's dictation checkbox (#167, D9 patch semantics): the patch
-// runs only when the row rendered (use_stt_present) — a Standard-shaped
-// post without the fields keeps the Create default, a checked Advanced
-// post writes true (no-op on the default), an unchecked Advanced post
-// writes false. use_stt never joins container_modes and offline+stt
-// refuses nowhere (silent skip at start time).
+// The wizard's dictation checkbox (#167, D9 patch semantics; ADR-0036
+// amendment): the patch runs only when the row rendered (use_stt_present)
+// — a fieldless post keeps the Create default (OFF), a checked post
+// writes true (explicit opt-in), an unchecked post writes false. use_stt
+// never joins container_modes and offline+stt refuses nowhere (silent
+// skip at start time).
 func TestCreateChainSttPatchSemantics(t *testing.T) {
 	// Advanced, unchecked → false lands.
 	f := newCreateFixture(t, imageExistsScript(true))
@@ -637,8 +642,8 @@ func TestCreateChainSttPatchSemantics(t *testing.T) {
 		t.Fatalf("use_stt must not join container_modes; modes = %v", cfg.ContainerModes)
 	}
 
-	// Advanced, checked (or a Standard browser's default-checked row) →
-	// true written explicitly; offline + dictation refuses nowhere.
+	// Checked → true written explicitly (an explicit opt-in now, not the
+	// default); offline + dictation refuses nowhere.
 	f2 := newCreateFixture(t, imageExistsScript(true))
 	sse2 := sseReader(t, f2.s)
 	vals2 := f2.blankForm()
@@ -829,6 +834,11 @@ func TestCreateConfirmSummary(t *testing.T) {
 		"path: " + f.home + "/ws/demo",
 		"toolchains: cpp, go, java, rust",
 		"search: searxng",
+		"proxy: off",     // the mode presets, always shown (ADR-0036 amendment)
+		"offline: off",   // proxy/stt ride images, HIL rides hardware —
+		"CBM-UI: off",    // the user confirms them knowingly
+		"HIL: off",
+		"dictation: off",
 		"VCS tracking: none",
 		"AI provider: none",
 	} {
@@ -839,6 +849,18 @@ func TestCreateConfirmSummary(t *testing.T) {
 	for _, c := range f.fake.Calls {
 		if c.Name == "bash" {
 			t.Fatalf("no script may run before the confirm: %v", c)
+		}
+	}
+
+	// A preset flipped on renders on, not just off (ADR-0036 amendment).
+	vals := f.blankForm()
+	vals.Set("hil", "on")
+	vals.Set("use_stt", "on")
+	vals.Set("use_stt_present", "1")
+	doc = readAll(t, f.postForm(t, vals))
+	for _, want := range []string{"HIL: on", "dictation: on", "proxy: off", "offline: off", "CBM-UI: off"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("confirm summary misses %q", want)
 		}
 	}
 }

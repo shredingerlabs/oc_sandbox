@@ -51,11 +51,11 @@ var matrix = []Row{
 	// allowlist — advanced-only wholesale, the screen Standard renders
 	// as the pointer row alone.
 	{Screen: "proxy", Key: "proxy", Label: "Proxy", AdvancedOnly: true},
-	// Dictation (#167): the use_stt toggle beside use_proxy — an
-	// advanced-only option row on both the wizard and the settings
-	// screen (Standard hides it and silently records the ON preset).
-	{Screen: "ws-settings", Key: "stt", Label: "Dictation", AdvancedOnly: true},
-	{Screen: "ws-new", Key: "stt", Label: "Dictation", AdvancedOnly: true},
+	// Dictation (#167; ADR-0036 amendment): the use_stt toggle beside
+	// use_proxy — visible in both display modes now, default OFF at
+	// creation; the wizard carries it as an own Standard-visible row.
+	{Screen: "ws-settings", Key: "stt", Label: "Dictation"},
+	{Screen: "ws-new", Key: "stt", Label: "Dictation"},
 	// Recipe version editor (toolchain sets #211, WP-9): the per-row
 	// Edit recipe affordance on the Images screen's component and base
 	// rows — host-global build inputs, advanced-only.

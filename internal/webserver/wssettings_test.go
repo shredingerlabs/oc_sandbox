@@ -124,11 +124,13 @@ func seedToolchainRecipes(t *testing.T, home string, ids ...string) {
 }
 
 // The Workspace Settings screen in Standard (default): Standard rows
-// only — AI-Provider, VCS Tracking, remove-from-list behind the red
-// confirm, the first-run setup retry link — plus the workspace selector
-// dropdown (letter-tinted) and the next-start note. The Advanced rows
-// are absent from the markup (the matrix hides them server-side —
-// Standard never re-imposes them), and no settings form renders.
+// only — AI-Provider, VCS Tracking, the Modes row with the dictation
+// switch (ADR-0036 amendment; proxy/offline/CBM-UI/HIL stay hidden
+// per-switch), remove-from-list behind the red confirm, the first-run
+// setup retry link — plus the workspace selector dropdown (letter-tinted)
+// and the next-start note. The remaining Advanced rows are absent from
+// the markup (the matrix hides them server-side — Standard never
+// re-imposes them).
 func TestWsSettingsScreenStandard(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	seedWorkspace(t, fx.home, "alpha", "swdev", nil)
@@ -141,6 +143,8 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 		`apply on <b>next start</b>`, // the next-start note
 		`data-row="provider"`,        // Standard row: AI-Provider
 		`data-row="vcs"`,             // Standard row: VCS Tracking
+		`data-row="modes"`,           // Standard row: dictation switch only
+		`name="use_stt"`,             // …the dictation switch (ADR-0036 amendment)
 		`data-act="setup-retry"`,     // first-run setup recovery (#161 link)
 		`remove-from-list`,           // remove targets the §9 route
 		`data-confirm-title="Remove alpha from the workspace list?"`, // red confirm
@@ -151,9 +155,9 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 		}
 	}
 	for _, hidden := range []string{
-		`data-row="edition"`, `data-row="start_option"`, `data-row="modes"`,
+		`data-row="edition"`, `data-row="start_option"`,
 		`data-row="search_mode"`, `name="offline"`, `name="cbm_ui"`, `name="hil"`,
-		`name="use_stt"`,
+		`name="proxy"`,
 	} {
 		if strings.Contains(doc, hidden) {
 			t.Fatalf("Standard must hide the Advanced row %s (matrix §6):\n%s", hidden, doc)
@@ -176,7 +180,7 @@ func TestWsSettingsScreenSttRow(t *testing.T) {
 		t.Fatalf("Advanced settings screen missing the dictation switch:\n%s", doc)
 	}
 	if !strings.Contains(doc, `name="use_stt" value="on" checked`) {
-		t.Fatalf("Create-seeded use_stt must read ON in Advanced:\n%s", doc)
+		t.Fatalf("stored use_stt true must read ON in Advanced:\n%s", doc)
 	}
 	if err := sandboxcfg.PatchBool(fx.home, sandboxcfg.Path(root), "use_stt", false); err != nil {
 		t.Fatal(err)
@@ -431,8 +435,8 @@ func TestWsSettingsPostSttMerge(t *testing.T) {
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 
-	// The Create default (use_stt seeded true) survives a post that
-	// carries no use_stt fields at all (Standard hides, never re-imposes).
+	// The stored truth (use_stt true) survives a post that carries no
+	// use_stt fields at all (an absent row never re-imposes).
 	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"search_mode": "websearch"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("no-stt post: status = %d, want 200", resp.StatusCode)
@@ -489,6 +493,25 @@ func TestWsSettingsPostSttMerge(t *testing.T) {
 	}
 	if !cfg.UseStt || !slices.Contains(cfg.ContainerModes, "offline") {
 		t.Fatalf("offline+stt must persist both: %+v", cfg)
+	}
+
+	// Standard display mode persists too (ADR-0036 amendment): the row
+	// renders in Standard, so its POST carries the switch — on from the
+	// stored true, then off from an unchecked post.
+	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "standard"})
+	resp = postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"use_stt_present": "1"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("standard disable: status = %d, want 200", resp.StatusCode)
+	}
+	if cfg, err = sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(fx.home)); err != nil || cfg.UseStt {
+		t.Fatalf("standard-mode unchecked use_stt must persist false: %+v err %v", cfg, err)
+	}
+	resp = postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"use_stt": "on", "use_stt_present": "1"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("standard enable: status = %d, want 200", resp.StatusCode)
+	}
+	if cfg, err = sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(fx.home)); err != nil || !cfg.UseStt {
+		t.Fatalf("standard-mode checked use_stt must persist true: %+v err %v", cfg, err)
 	}
 }
 
