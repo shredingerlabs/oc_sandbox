@@ -750,7 +750,9 @@ generate_set() {
         printf 'COPY oc-envs/%s.env /tmp/oc-merge/%s/envs\n' "$id" "$id"
       fi
     done
-    printf 'RUN python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
+    # the staging tree is COPY-created per member — a zero-member set COPYs
+    # nothing, so the RUN owns the mkdir (empty staging = no-op merge, §5)
+    printf 'RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
     printf 'USER dev\n'
     printf 'ENTRYPOINT ["/bin/bash","-l"]\n'
   } > "$dir/Dockerfile"
@@ -854,7 +856,9 @@ generate_set_delta() {
         printf 'COPY --from=%s /oc-dump/pm /tmp/oc-merge/%s/pm\n' "$tag" "$id"
       done
     done
-    printf 'RUN python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
+    # the same RUN grammar as the full canonical assembly (a delta stages ≥1
+    # member so the mkdir is a no-op there — uniformity, not need)
+    printf 'RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
     printf 'USER dev\n'
     printf 'ENTRYPOINT ["/bin/bash","-l"]\n'
   } > "$dir/Dockerfile"

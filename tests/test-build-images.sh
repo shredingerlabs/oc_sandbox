@@ -609,7 +609,7 @@ grep -q -- "COPY --from=$usb_tag /oc-dump/pm /tmp/oc-merge/usb/pm" "$set_gen/Doc
 go_copy=$(grep -n -- "COPY --from=$go_tag " "$set_gen/Dockerfile" | head -n 1 | cut -d: -f1)
 usb_copy=$(grep -n -- "COPY --from=$usb_tag " "$set_gen/Dockerfile" | head -n 1 | cut -d: -f1)
 [[ -n "$go_copy" && -n "$usb_copy" && "$go_copy" -lt "$usb_copy" ]]
-grep -q '^RUN python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py$' "$set_gen/Dockerfile"
+grep -q '^RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py$' "$set_gen/Dockerfile"
 [[ "$(tail -n 2 "$set_gen/Dockerfile" | head -n 1)" == 'USER dev' ]]
 [[ "$(tail -n 1 "$set_gen/Dockerfile")" == 'ENTRYPOINT ["/bin/bash","-l"]' ]]
 printf 'generated set Dockerfile shape test passed\n'
@@ -657,6 +657,39 @@ fi
 grep -q '^LABEL members=""$' "$set_gen_base_only/Dockerfile"
 grep -q '^LABEL tc.pkgs=""$' "$set_gen_base_only/Dockerfile"
 printf 'base-only set test passed\n'
+
+# 11f-exec: the base-only set's merge RUN must tolerate the zero-member image
+# state — no member COPY stages /tmp/oc-merge, so the RUN itself must create it
+# before merge-pm.py runs (pre-fix: the merge core refused the missing staging
+# tree — the exact deterministic chat/pkm failure; a retry can never help).
+# Execute the rendered RUN verbatim in a sandbox: the real merge-pm.py, real
+# python3, rewritten paths, stubbed ldconfig (host-specific per the merge
+# core's own contract).
+run_fix="$test_home/run-sandbox"
+mkdir -p "$run_fix/root"
+cp "$set_gen_base_only/merge-pm.py" "$run_fix/merge-pm.py"
+run_bin="$test_home/run-bin"
+mkdir -p "$run_bin"
+printf '#!/bin/sh\nexit 0\n' > "$run_bin/ldconfig"
+chmod +x "$run_bin/ldconfig"
+run_cmd="$(grep -m1 '^RUN ' "$set_gen_base_only/Dockerfile")"
+run_cmd="${run_cmd#RUN }"
+run_cmd="${run_cmd//\/tmp\/merge-pm.py/$run_fix/merge-pm.py}"
+run_cmd="${run_cmd//\/tmp\/oc-merge/$run_fix/oc-merge}"
+# the ROOT argument is the line's one bare slash — anchored between the
+# staging arg and ldconfig so rewritten paths (which also begin with a slash
+# after a space) cannot collide with it; the replacement's ampersands stay
+# backslash-escaped (bash ≥5.2 patsub_replacement expands a bare &)
+run_cmd="${run_cmd/oc-merge \/ && ldconfig/oc-merge $run_fix/root \&\& ldconfig}"
+if ! PATH="$run_bin:$PATH" bash -c "$run_cmd" 2> "$run_fix/.run-err"; then
+  printf 'the base-only set merge RUN failed: %s\n' "$(cat "$run_fix/.run-err")" >&2
+  exit 1
+fi
+[[ ! -e "$run_fix/root/etc/profile.d/oc-toolchains-env.sh" ]] || {
+  printf 'an empty assembly wrote an ENV re-emission file\n' >&2
+  exit 1
+}
+printf 'base-only set merge RUN no-op test passed\n'
 
 # 11g: disk preflight — an assembly-only plan estimates at the 1 GiB set budget
 # (+20 % headroom refusal); it never runs the download-needing network probe seam
