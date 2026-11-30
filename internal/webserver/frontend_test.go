@@ -241,6 +241,47 @@ func TestFrontendScreenDirtyHandlesSelects(t *testing.T) {
 	}
 }
 
+// The SSE workspace re-render must never swap in a screen the shell is
+// not showing: the wizard (and every htmx-swapped screen — Open, the
+// catalogs, the post-create reset) does not ride loadScreen, so
+// currentScreen goes stale there and the dispatch's loadScreen
+// fallback would fire — the create Build now switched the view to the
+// previously visited Settings screen mid-build. Guard: every
+// non-loadScreen navigation clears currentScreen (loadScreen re-seeds
+// it), so the fallback only reloads the screen actually displayed.
+func TestFrontendWorkspaceEventNeverLoadsStaleScreen(t *testing.T) {
+	s := startTestServer(t)
+	js := body(t, get(t, s.URL()+"js/main.js"))
+	nav := extractFnBody(t, js, "btn.addEventListener(\"click\", function () {")
+	if !strings.Contains(nav, "currentScreen = null;") {
+		t.Fatal("the nav click handler must clear currentScreen — a stale value swaps the displayed screen away on the next workspace SSE event")
+	}
+	create := extractFnBody(t, js, "function onCreateWorkspace(data) {")
+	if !strings.Contains(create, "currentScreen = null;") {
+		t.Fatal("onCreateWorkspace must clear currentScreen before the htmx wizard reload — same stale-swap path")
+	}
+	// the dispatch keeps the guard (the clear is what makes it honest):
+	// the fallback still requires a currentScreen and a clean form.
+	if !strings.Contains(js, "currentScreen && !screenDirty()") {
+		t.Fatal("the loadScreen fallback must keep its currentScreen + screenDirty guard")
+	}
+}
+
+// extractFnBody returns the source from marker to the closing "\n  }"
+// (the frontend tests' function-body extraction, e.g. screenDirty's).
+func extractFnBody(t *testing.T, js, marker string) string {
+	t.Helper()
+	start := strings.Index(js, marker)
+	if start < 0 {
+		t.Fatalf("main.js lost %q", marker)
+	}
+	end := strings.Index(js[start:], "\n  }")
+	if end < 0 {
+		t.Fatalf("body of %q not delimited", marker)
+	}
+	return js[start : start+end]
+}
+
 // The busy card carries the op id so the streamed line events land in
 // the right card's log — across re-renders too (GET re-renders the op
 // id from the queue), and confirms refuse while an op is

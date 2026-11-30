@@ -98,6 +98,14 @@
       var nav = btn.dataset.nav;
       currentNav = nav;
       setTitle(nav);
+      // currentScreen names the last loadScreen URL — the SSE re-render's
+      // target. Every non-loadScreen navigation leaves it stale (the
+      // displayed screen is NOT that URL), so clear it here; the branches
+      // that route through loadScreen re-seed it at once. Without the
+      // clear, the first workspace SSE event while the wizard (or any
+      // htmx-swapped screen) is open swapped the view to the stale
+      // screen — the create Build now switched to Settings → Images.
+      currentScreen = null;
       // Workspace → Open (#153): the card grid loads as a fragment.
       if (nav === "ws-open" && window.htmx) {
         renderWorkspaces();
@@ -1123,7 +1131,10 @@
     var pane = document.querySelector('[data-role="create-log"][data-op-id="' + data.op + '"]');
     if (!pane) return;
     if (data.state === "done") {
-      // success: a fresh empty wizard (the TUI resets the form too)
+      // success: a fresh empty wizard (the TUI resets the form too);
+      // the htmx swap leaves currentScreen stale — clear it like the
+      // nav handler does (the wizard is not the stale screen)
+      currentScreen = null;
       htmx.ajax("GET", base + "workspaces/new", { target: "#new-workspace", swap: "outerHTML" });
     } else {
       // failure: the pane stays readable, the form wakes for a retry
