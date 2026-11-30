@@ -249,6 +249,14 @@ and a **Legacy** group for old pre-toolchain-sets images (delete-only, never
 auto-deleted). Build all rides `build-images.sh --all`; per-row builds ride
 `--base` / `--tc <id>`.
 
+The per-row **Edit recipe** editor (Advanced display) also parses the
+recipe's pinned tools into a table — each with its name, an editable version
+field and a **Search latest** button (an advisory lookup against the tool's
+registry — never applied automatically; offline shows "lookup failed" per
+tool). **Apply** splices the new version into the exact pin and runs the same
+lint as a manual save (recipe edits re-address the image hash as always). apt
+tools show as one suite-pinned line — their pin is the suite, not a version.
+
 **Custom toolchains:** add a recipe file to `toolchains/custom/` on your
 install (grammar and pin rules in `docs/porting-dockerfile-custom.md`); it
 appears automatically in the WebUI's toolchain multi-select and Images screen.

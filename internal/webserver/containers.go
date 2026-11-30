@@ -39,6 +39,12 @@ func (s *Server) wireRoutes(inner *http.ServeMux) {
 	// pass rides the shared images key skip-if-busy.
 	inner.HandleFunc("POST /images/edit", s.handleImagesEdit)
 	inner.HandleFunc("POST /images/recipe/save", s.handleImagesRecipeSave)
+	// The recipe editor's tools table (ADR 0045): the per-tool pin
+	// splice (the save pipeline) and the advisory latest-version
+	// lookups — the fragment target is the tools table alone, an
+	// unsaved textarea edit survives the check.
+	inner.HandleFunc("POST /images/recipe/pin", s.handleImagesRecipePin)
+	inner.HandleFunc("POST /images/recipe/latest", s.handleImagesRecipeLatest)
 	// Proxy screen (ADR 0034): member lifecycle + the per-workspace
 	// allowlist editor; the ops share the workspace container-name key.
 	inner.HandleFunc("GET /proxy", s.handleProxyScreen)

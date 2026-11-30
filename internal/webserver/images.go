@@ -498,7 +498,9 @@ func (s *Server) writeRecipeEditor(b *strings.Builder, row imageRow) {
 		b.WriteString(`edits here are ephemeral by design — an update wholesale-overwrites the shipped recipes; re-applied your bump may be lost at the next update; fork to toolchains/custom/ for a durable copy. `)
 	}
 	b.WriteString(`The builder's lint runs on save — an invalid or un-pinned edit is refused.</div>`)
-	b.WriteString(`</form></div>`)
+	b.WriteString(`</form>`)
+	s.writeToolsTable(b, row.EditID) // sibling of the save form — forms never nest
+	b.WriteString(`</div>`)
 }
 
 // writeResetButton renders the editor's Reset from shipped: confirm-gated,
@@ -620,7 +622,7 @@ func (s *Server) handleImagesRecipeSave(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	content := r.PostFormValue("content")
-	if reasons := lintContent(path, content); len(reasons) > 0 {
+	if reasons := lintContentFor(path, content, id == "base"); len(reasons) > 0 {
 		msg := "saved nothing — the recipe lint refused the edit: " + strings.Join(reasons, "; ")
 		_, _ = w.Write([]byte(s.renderImages(msg, 0, id)))
 		return
@@ -655,8 +657,15 @@ func (s *Server) recipeReset(w http.ResponseWriter, id, path string) {
 
 // lintContent runs the builder's same loud lint over unsaved editor
 // content (a pure-file parse, always available): the content lands in a
-// throwaway file beside the recipe and LintRecipe reads it back.
+// throwaway file beside the recipe and LintRecipe reads it back. The
+// base row lints under the builder's lint_base grammar (base-only
+// directives filtered) — the unit-grammar lint would refuse the very
+// file the builder accepts.
 func lintContent(path, content string) []string {
+	return lintContentFor(path, content, false)
+}
+
+func lintContentFor(path, content string, base bool) []string {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".edit-lint-*.Dockerfile")
 	if err != nil {
 		return []string{"the edit could not be linted: " + err.Error()}
@@ -668,6 +677,9 @@ func lintContent(path, content string) []string {
 		return []string{"the edit could not be linted: " + err.Error()}
 	}
 	tmp.Close()
+	if base {
+		return discovery.LintBaseRecipe(tmpPath)
+	}
 	return discovery.LintRecipe(tmpPath)
 }
 

@@ -19,6 +19,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -53,8 +54,14 @@ func lintRecipe(path string) (reasons []string, recs []RecipeRecord, extras []st
 		return []string{fmt.Sprintf("toolchains: recipe file not found: %s", path)}, nil, nil
 	}
 	defer f.Close()
+	return lintRecipeText(f)
+}
+
+// lintRecipeText is lintRecipe over already-open recipe content (the
+// splice path lints-then-edits the exact bytes without a temp file).
+func lintRecipeText(r io.Reader) (reasons []string, recs []RecipeRecord, extras []string) {
 	userState := "none" // none → root → dev, monotonic
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(r)
 	var logical strings.Builder
 	cont, start := false, 0
 	ln := 0
@@ -338,6 +345,18 @@ func lintRustupInit(rest string, ln int, reasons []string) []string {
 // empty when the recipe is valid (the bash `toolchains.sh lint` rules).
 func LintRecipe(path string) []string {
 	reasons, _, _ := lintRecipe(path)
+	return reasons
+}
+
+// LintBaseRecipe lints the fixed base recipe with the builder's
+// lint_base grammar: no ARG anywhere, the first FROM pins
+// ubuntu:24.04 inline, the base-only directive lines (FROM/WORKDIR/
+// ENTRYPOINT) drop, and the shared RUN/ENV/USER rules run over the
+// rest. The webserver's base-recipe editor saves under this grammar —
+// the unit-grammar lint would refuse the file the builder itself
+// accepts.
+func LintBaseRecipe(path string) []string {
+	reasons, _, _ := baseRecipeRecords(path)
 	return reasons
 }
 
