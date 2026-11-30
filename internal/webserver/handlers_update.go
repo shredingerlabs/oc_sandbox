@@ -24,6 +24,38 @@ const (
 	confirmBody  = "This runs the install script for the latest release.\n" + keepNote
 )
 
+// preConfirmTitle/preConfirmBody are the danger confirm's copy for the
+// prerelease run (ADR-0046): the warning line plus the keep-note, so
+// the opt-in and the exit hatch read in one place.
+const preConfirmTitle = "Update to prerelease?"
+
+func preConfirmBody(st updateState) string {
+	return "This installs the prerelease " + st.Pre +
+		" — prereleases may be unstable; the regular Update returns to the latest stable release.\n" + keepNote
+}
+
+// preVisible reports whether the prerelease row renders: the latest
+// prerelease strictly newer than the latest regular release (ADR-0046).
+func preVisible(st updateState) bool { return preRowVisible(st.Pre, st.Latest) }
+
+// preCurrent reports whether the installed version is exactly the
+// latest prerelease — the row's "current" marker; the action hides
+// (re-installing the same tag buys nothing).
+func preCurrent(st updateState) bool { return st.Pre != "" && st.Installed == st.Pre }
+
+// preRowText renders the prerelease row: the latest prerelease tag,
+// marked current when installed is exactly it (ADR-0046).
+func preRowText(st updateState) string {
+	if preCurrent(st) {
+		return "Latest prerelease: " + st.Pre + " (current)"
+	}
+	return "Latest prerelease: " + st.Pre
+}
+
+// isPreInstalled reports whether the installed version is a prerelease
+// build — the persistent note's gate (ADR-0046).
+func isPreInstalled(st updateState) bool { return isPrerelease(st.Installed) }
+
 func (s *Server) handleUpdateCard(w http.ResponseWriter, r *http.Request) {
 	writeUpdateCard(w, s.updater.cardState())
 }
@@ -35,6 +67,15 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateRun(w http.ResponseWriter, r *http.Request) {
 	s.updater.Run()
+	writeUpdateCard(w, s.updater.cardState())
+}
+
+// handleUpdateRunPre starts the prerelease run (ADR-0046): the same
+// exclusive op, the tag pinned server-side from the check state — a
+// request without a visible prerelease is a no-op that still answers
+// the current card.
+func (s *Server) handleUpdateRunPre(w http.ResponseWriter, r *http.Request) {
+	s.updater.RunPre()
 	writeUpdateCard(w, s.updater.cardState())
 }
 
@@ -60,10 +101,15 @@ func latestRow(st updateState) string {
 	}
 }
 
-// verdictRow renders the phase verdict line.
+// verdictRow renders the phase verdict line. From a prerelease install
+// the regular Update is the exit hatch (ADR-0046) — the verdict stays
+// honest about the direction when the stable target sits below.
 func verdictRow(st updateState) string {
 	switch st.Phase {
 	case PhaseAvailable:
+		if isPrerelease(st.Installed) && newerSuffixBlind(st.Installed, st.Latest) {
+			return "Update available! (downgrade to the latest stable release)"
+		}
 		return "Update available!"
 	case PhaseUpToDate:
 		return "You are up to date."
@@ -81,15 +127,23 @@ func inRun(phase string) bool {
 
 // updateCardTmpl renders the Update card fragment. The verdict rows are
 // the phase rendering (§12): purely from the updater state — the same
-// state the SSE `update` event carries.
+// state the SSE `update` event carries. The prerelease row and its
+// danger action render only while the latest prerelease is strictly
+// newer than the latest regular release (ADR-0046).
 var updateCardTmpl = template.Must(template.New("updatecard").
 	Funcs(template.FuncMap{
-		"latestRow":    latestRow,
-		"verdictRow":   verdictRow,
-		"inRun":        inRun,
-		"keepNote":     func() string { return keepNote },
-		"confirmTitle": func() string { return confirmTitle },
-		"confirmBody":  func() string { return confirmBody },
+		"latestRow":       latestRow,
+		"preRowText":      preRowText,
+		"preVisible":      preVisible,
+		"preCurrent":      preCurrent,
+		"isPreInstalled":  isPreInstalled,
+		"verdictRow":      verdictRow,
+		"inRun":           inRun,
+		"keepNote":        func() string { return keepNote },
+		"confirmTitle":    func() string { return confirmTitle },
+		"confirmBody":     func() string { return confirmBody },
+		"preConfirmTitle": func() string { return preConfirmTitle },
+		"preConfirmBody":  preConfirmBody,
 	}).
 	Parse(
 		`<section class="update-card" data-role="update-card">
@@ -97,9 +151,11 @@ var updateCardTmpl = template.Must(template.New("updatecard").
   <div class="rows">
     <div class="row" data-role="update-installed">Installed version: {{.Installed}}</div>
     <div class="row" data-role="update-latest">{{latestRow .}}</div>
+    <div class="row" data-role="update-prerelease"{{if not (preVisible .)}} hidden{{end}}>{{preRowText .}}</div>
     <div class="row verdict" data-role="update-verdict" data-phase="{{.Phase}}">{{verdictRow .}}</div>
     <div class="row warn" data-role="update-error"{{if not .RunErr}} hidden{{end}}>{{if .RunErr}}Update failed: {{.RunErr}}{{end}}</div>
     <div class="row note" data-role="update-note"{{if not .Updated}} hidden{{end}}>Update installed — restart oc-sandbox to apply.</div>
+    <div class="row note" data-role="update-pre-note"{{if not (isPreInstalled .)}} hidden{{end}}>Prerelease build — the regular Update returns to the latest stable release.</div>
     <div class="row muted">The update runs the install script for the latest release.</div>
     <div class="row muted">{{keepNote}}</div>
   </div>
@@ -107,6 +163,10 @@ var updateCardTmpl = template.Must(template.New("updatecard").
     <button class="btn ghost" data-role="update-check" hx-post="update/check" hx-target="closest section" hx-swap="outerHTML">Check now</button>
     <button class="btn primary" data-role="update-run"{{if eq .Phase "installing"}} disabled{{end}}
       data-confirm-title="{{confirmTitle}}" data-confirm-body="{{confirmBody}}">Update</button>
+    <button class="btn danger-ghost" data-role="update-run-prerelease"{{if or (not (preVisible .)) (preCurrent .)}} hidden{{end}}{{if and (preVisible .) (not (preCurrent .)) (eq .Phase "installing")}} disabled{{end}}
+      hx-post="update/run-prerelease" hx-target="closest section" hx-swap="outerHTML"
+      data-confirm-popup data-confirm-title="{{preConfirmTitle}}" data-confirm-question="{{preConfirmBody .}}"
+      data-confirm-label="Update to prerelease" data-confirm-danger>Update to prerelease</button>
   </div>
   <pre class="logpane" data-role="update-log"{{if not (inRun .Phase)}} hidden{{end}}></pre>
 </section>

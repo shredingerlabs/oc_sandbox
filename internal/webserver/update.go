@@ -29,10 +29,15 @@ import (
 // compiling through the parity gate §14; it dies at the flip).
 
 const (
-	checkTimeout  = 5 * time.Second
-	fetchTimeout  = 30 * time.Second
-	githubLatest  = "https://api.github.com/repos/shredingerlabs/oc_sandbox/releases/latest"
-	installScript = "https://raw.githubusercontent.com/shredingerlabs/oc_sandbox/main/scripts/install.sh"
+	checkTimeout = 5 * time.Second
+	fetchTimeout = 30 * time.Second
+	githubLatest = "https://api.github.com/repos/shredingerlabs/oc_sandbox/releases/latest"
+	// The releases-list window for the prerelease lookup — GitHub's max
+	// page; a prerelease buried under a hundred newer releases is
+	// invisible, an accepted bound (ADR-0046: "the first marked entry
+	// of the releases list").
+	githubReleases = "https://api.github.com/repos/shredingerlabs/oc_sandbox/releases?per_page=100"
+	installScript  = "https://raw.githubusercontent.com/shredingerlabs/oc_sandbox/main/scripts/install.sh"
 )
 
 // Update phases — the one SSE `update` event's §12 vocabulary.
@@ -46,12 +51,15 @@ const (
 
 // UpdateEvent is the SSE `update` payload: the phase plus the versions
 // (and, once running, the op ID the log pane filters on). Error carries
-// the failure reason on `failed` only.
+// the failure reason on `failed` only. Pre carries the latest
+// prerelease tag only while the prerelease row renders (ADR-0046) —
+// the raw "exists but not newer" state stays server-internal.
 type UpdateEvent struct {
 	Phase     string `json:"phase"`
 	Op        int    `json:"op,omitempty"`
 	Latest    string `json:"latest,omitempty"`
 	Installed string `json:"installed,omitempty"`
+	Pre       string `json:"pre,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
@@ -61,6 +69,7 @@ type updateState struct {
 	Checked     bool
 	CheckFailed bool // last check errored: the card notes why it cannot compare
 	Latest      string
+	Pre         string // latest prerelease tag ("" = none / unknown / fetch failed — the row hides)
 	Installed   string
 	Phase       string
 	RunErr      string // last update failure — persists until the next attempt
@@ -80,6 +89,7 @@ type Updater struct {
 	state updateState
 	// seams — test-injected; nil = the real GitHub/install-script machinery
 	check       func() (string, error)
+	preCheck    func() (string, error)
 	fetchScript func() (string, error)
 	runScript   func(script string, args []string, emit func(string)) error
 	// gc is the §11 update-completion image GC pass (the server wires
@@ -94,11 +104,12 @@ func newUpdater(hub *Hub, queue *opRunner, installRoot, version string) *Updater
 }
 
 // Check runs the version check (server start wiring and "Check now"):
-// compare the VERSION file against the latest GitHub release and publish
-// the phase. A failed check stays silent — no phase event, the badge
-// stays off, the card notes why it cannot compare. During a run it is a
-// no-op: Check now stays usable, but it never disturbs the installing
-// phase.
+// compare the VERSION file against the latest GitHub release and the
+// latest prerelease (ADR-0046 — two fetches, two silent failure
+// domains) and publish the phase. A failed check stays silent — no
+// phase event, the badge stays off, the card notes why it cannot
+// compare. During a run it is a no-op: Check now stays usable, but it
+// never disturbs the installing phase.
 func (u *Updater) Check() {
 	u.mu.Lock()
 	if u.state.Phase == PhaseInstalling {
@@ -111,11 +122,20 @@ func (u *Updater) Check() {
 	if checkFn == nil {
 		checkFn = defaultCheck
 	}
+	preFn := u.preCheck
+	if preFn == nil {
+		preFn = defaultPreCheck
+	}
 	latest, err := checkFn()
+	pre, preErr := preFn() // silent: a failed prerelease fetch never touches the regular verdict
 
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.state.Checked = true
+	u.state.Pre = pre
+	if preErr != nil {
+		u.state.Pre = "" // no claim — the row is simply absent
+	}
 	if err != nil {
 		u.state.CheckFailed = true
 		return
@@ -139,11 +159,32 @@ func (u *Updater) Check() {
 // server re-reads the rewritten VERSION; on failure the reason persists
 // until the next attempt. A run request while installing is a no-op —
 // the disabled Update button is enforced server-side too.
-func (u *Updater) Run() {
+func (u *Updater) Run() { u.startRun(false) }
+
+// RunPre starts the prerelease update (ADR-0046): the same exclusive
+// op, the install script pinned to the latest prerelease tag via
+// --version. Without a visible prerelease row (none published, none
+// strictly newer than the latest regular release) it is a no-op — the
+// row's button renders only when visible, the guard never trusts a
+// stale click.
+func (u *Updater) RunPre() { u.startRun(true) }
+
+func (u *Updater) startRun(pre bool) {
 	u.mu.Lock()
 	if u.state.Phase == PhaseInstalling {
 		u.mu.Unlock()
 		return
+	}
+	var tag string
+	if pre {
+		// The row's button renders only when visible and not current —
+		// enforced server-side too: an invisible or already-installed
+		// prerelease is a no-op, never a stale-click reinstall.
+		if !preRowVisible(u.state.Pre, u.state.Latest) || u.state.Installed == u.state.Pre {
+			u.mu.Unlock()
+			return
+		}
+		tag = u.state.Pre
 	}
 	u.state.RunErr = "" // the next attempt starts clean
 	u.state.Phase = PhaseInstalling
@@ -153,11 +194,11 @@ func (u *Updater) Run() {
 	u.mu.Unlock()
 
 	u.queue.Launch(webOp{
-		ID:  opID,
-		Key: "update",
+		ID:        opID,
+		Key:       "update",
 		Exclusive: true,
 		Run: func(emit func(string)) error {
-			if err := u.runInstallScript(emit); err != nil {
+			if err := u.runInstallScript(tag, emit); err != nil {
 				return err
 			}
 			// §11: the update ships the transition without building
@@ -187,8 +228,9 @@ func (u *Updater) Run() {
 
 // runInstallScript is the update op body: fetch the script (the
 // installed tree never ships install.sh — repo-side fixes ride along),
-// run it, stream the output.
-func (u *Updater) runInstallScript(emit func(string)) error {
+// run it, stream the output. A prerelease run pins its tag via
+// --version (ADR-0046); the regular run installs the latest release.
+func (u *Updater) runInstallScript(tag string, emit func(string)) error {
 	fetchFn := u.fetchScript
 	if fetchFn == nil {
 		fetchFn = defaultFetchInstallScript
@@ -202,7 +244,11 @@ func (u *Updater) runInstallScript(emit func(string)) error {
 	if runFn == nil {
 		runFn = defaultRunScript
 	}
-	return runFn(script, []string{"--yes"}, emit)
+	args := []string{"--yes"}
+	if tag != "" {
+		args = append(args, "--version", tag)
+	}
+	return runFn(script, args, emit)
 }
 
 // readVersionLocked resolves the installed version: the VERSION file the
@@ -227,6 +273,9 @@ func (u *Updater) publishLocked() {
 		Latest:    u.state.Latest,
 		Installed: u.state.Installed,
 		Error:     u.state.RunErr,
+	}
+	if preRowVisible(u.state.Pre, u.state.Latest) {
+		ev.Pre = u.state.Pre // the row's tag — hidden prereleases never ride the event
 	}
 	if u.state.Phase != "" && u.state.Phase != PhaseUpToDate && u.state.Phase != PhaseAvailable {
 		ev.Op = u.state.Op // op-keyed once the run exists — the log pane's filter
@@ -289,25 +338,92 @@ func parseSemver(tag string) ([]int, bool) {
 	return segs, true
 }
 
+// cmpSegments orders two parsed tags: the first differing segment
+// decides, then the shorter one is older (v1.2 < v1.2.1).
+func cmpSegments(a, b []int) int {
+	n := min(len(a), len(b))
+	for i := 0; i < n; i++ {
+		switch {
+		case a[i] < b[i]:
+			return -1
+		case a[i] > b[i]:
+			return +1
+		}
+	}
+	switch {
+	case len(a) < len(b):
+		return -1
+	case len(a) > len(b):
+		return +1
+	}
+	return 0
+}
+
+// isPrerelease reports whether the tag carries a pre-release suffix on
+// a release-tooling-conforming base (v1.2.3-rc.1, 2.0.0-beta — the
+// create-release.sh grammar is vX.Y.Z…) — the channel marker of
+// ADR-0046: an installed prerelease always differs from the stable
+// stream, so the regular Update (the exit hatch) is offered whenever
+// the tags differ, regardless of direction. Dash-carrying junk (date
+// tags: "2026-11-30" parses to a 1-segment base) is not
+// channel-known — it stays in numeric ordering via the comparison
+// rule instead. Build suffixes (+…) are not pre-releases.
+func isPrerelease(tag string) bool {
+	segs, ok := parseSemver(tag)
+	if !ok || len(segs) < 3 {
+		return false
+	}
+	t := strings.TrimPrefix(tag, "v")
+	if i := strings.IndexByte(t, '+'); i >= 0 {
+		t = t[:i]
+	}
+	return strings.Contains(t, "-")
+}
+
 // updateAvailable reports whether installed compares outdated against
-// latest: numeric per-segment comparison; anything unparseable counts as
+// latest — channel-aware (ADR-0046): an installed prerelease offers the
+// regular Update whenever the tags differ, up or down; a stable install
+// compares numerically per segment; anything unparseable counts as
 // outdated (never silently stuck). No latest tag → no update claim.
 func updateAvailable(installed, latest string) bool {
 	if latest == "" {
 		return false
+	}
+	if isPrerelease(installed) {
+		return installed != latest
 	}
 	ai, okA := parseSemver(installed)
 	li, okB := parseSemver(latest)
 	if !okA || !okB {
 		return true
 	}
-	n := min(len(ai), len(li))
-	for i := 0; i < n; i++ {
-		if ai[i] != li[i] {
-			return ai[i] < li[i]
-		}
+	return cmpSegments(ai, li) < 0
+}
+
+// newerSuffixBlind reports whether a is strictly newer than b by
+// segment compare with the prerelease suffix ignored — the shared
+// shape of the row-visibility rule and the downgrade verdict
+// (cmpSegments: first differing segment decides, shorter is older).
+// Unparseable → false: no claim.
+func newerSuffixBlind(a, b string) bool {
+	ai, okA := parseSemver(a)
+	bi, okB := parseSemver(b)
+	if !okA || !okB {
+		return false
 	}
-	return len(ai) < len(li)
+	return cmpSegments(ai, bi) > 0
+}
+
+// preRowVisible reports whether the update menu's prerelease row
+// renders (ADR-0046): the latest prerelease must be strictly newer than
+// the latest regular release — suffix ignored (X-rc < X), keyed to
+// latest, never to installed. An unparseable tag on either side hides
+// the row: "newer" is a claim, not a guess.
+func preRowVisible(pre, latest string) bool {
+	if pre == "" || latest == "" {
+		return false
+	}
+	return newerSuffixBlind(pre, latest)
 }
 
 // ---- real GitHub / install-script machinery ---------------------------------
@@ -340,6 +456,42 @@ func defaultCheck() (string, error) {
 		return "", errors.New("github api: empty tag_name")
 	}
 	return body.TagName, nil
+}
+
+// defaultPreCheck queries the GitHub releases list for the newest
+// marked prerelease (ADR-0046: the pre-release flag is the channel's
+// single source of truth — newest created, the first marked entry; no
+// tag-pattern detection). None found → ("", nil) — the row is simply
+// absent; any transport/API failure is the caller's to swallow.
+func defaultPreCheck() (string, error) {
+	client := &http.Client{Timeout: checkTimeout}
+	req, err := http.NewRequest(http.MethodGet, githubReleases, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "oc-sandbox-webui")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("github api: HTTP %d", resp.StatusCode)
+	}
+	var body []struct {
+		TagName    string `json:"tag_name"`
+		Prerelease bool   `json:"prerelease"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return "", err
+	}
+	for _, r := range body {
+		if r.Prerelease && r.TagName != "" {
+			return r.TagName, nil
+		}
+	}
+	return "", nil
 }
 
 // defaultFetchInstallScript downloads the install script into an

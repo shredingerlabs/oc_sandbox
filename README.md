@@ -222,6 +222,17 @@ completion runs an image GC pass that reclaims the toolchain images nothing
 derives from the current recipes anymore (containers keep theirs pinned), and
 the log pane carries the "reclaimed ~X GB" summary line.
 
+**Prerelease updates** (ADR-0046): while the latest GitHub prerelease (a
+release cut with the `--pre-release` flag — e.g. an rc) is strictly
+newer than the latest regular release, the Update card lists it
+with an **Update to prerelease** action behind a red warning confirm —
+prereleases may be unstable. From a prerelease install, the regular
+Update is the exit hatch: it offers the latest regular release whenever
+the versions differ, up or down (the footer badge stays lit until the
+stable release catches up, and a "Prerelease build" note stays on the
+card). The CLI equivalent of the prerelease path is
+`install.sh --version <tag>`.
+
 **Settings → Uninstall** runs a guided wizard (warning → options → typed
 `uninstall` confirmation). It removes only the installation, never workspace
 roots or user data. Details: `dist/scripts/uninstall.sh --help`.

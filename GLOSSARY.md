@@ -470,7 +470,15 @@ Directory where opencode-sandbox files are stored, defaulting to `$HOME/.oc-sand
 Single bash command that downloads and executes the install script from GitHub.
 
 **latest release**:
-The most recent tagged release on GitHub, used as the default version for installation.
+The most recent regular (non-prerelease) release on GitHub, used as the default version for installation and as the regular Update's target; prereleases are excluded (see prerelease, latest prerelease).
+
+**prerelease**:
+A GitHub release marked pre-release by the release tooling (create-release.sh --pre-release); never part of the regular update stream — excluded from latest release by GitHub's own definition, never a footer-badge trigger, reachable only through the update menu's prerelease row (see latest prerelease). An installed prerelease tag in the VERSION file makes the regular Update the exit hatch: the latest release is offered whenever the tags differ, up or down (see version comparison).
+_Avoid_: pre-release (spelling — the literal create-release.sh flag name excepted), beta, nightly, prerelease channel (the stream-name reading; "channel-aware" as an adjective stays fine).
+
+**latest prerelease**:
+The most recent prerelease on GitHub — newest created, the first marked entry of the releases list — captured by the update check alongside latest release; the update menu renders its prerelease row only while it is strictly newer than the latest release (ignoring the prerelease suffix), and Update to prerelease always targets it, whatever is installed — the danger confirm with its warning line gates it, and the footer badge never fires for it.
+_Avoid_: newest prerelease, prerelease channel, beta build.
 
 **update mode**:
 Installation behavior when the installation folder already exists; interactively prompts [y/N] to confirm the update, or runs non-interactively when the caller pre-confirms (WebUI-invoked updates).
@@ -483,12 +491,12 @@ Install-folder marker holding the installed release tag, rewritten by the instal
 _Avoid_: version number, release tag (the tag value itself).
 
 **update check**:
-server-side background query of the latest GitHub release, run at every startup (webserver start and the launcher's face) and compared against the installed version; failure (offline, rate limit) is silent and leaves no badge, and the result is never persisted between runs.
+server-side background query of the latest GitHub release plus the latest prerelease, run at every startup (webserver start and the launcher's face) and on the update card's Check now, compared against the installed version; failure (offline, rate limit) is silent and leaves no badge and no prerelease row, and the result is never persisted between runs; the footer badge stays keyed to the regular stream only.
 _Avoid_: auto-update (nothing is installed automatically), update detection.
 
 **update menu**:
-Settings sub-tab directly left of Uninstall, showing installed and available oc-sandbox versions with the Update action behind the confirmation popup (ADR-0021); while an update is available, a footer badge appears that jumps here on click, and after an update the menu notes that restarting oc-sandbox applies it.
-_Avoid_: update tab, upgrade menu.
+Settings sub-tab directly left of Uninstall, showing installed and available oc-sandbox versions with the Update action behind the confirmation popup (ADR-0021); while a latest prerelease strictly newer than the latest release exists, a prerelease row offers Update to prerelease behind the danger confirm (red Confirm, warning line: prereleases may be unstable; the regular Update returns to the latest stable release); an installed prerelease keeps a persistent prerelease-build note on the card; while an update is available, a footer badge appears that jumps here on click, and after an update the menu notes that restarting oc-sandbox applies it.
+_Avoid_: update tab, upgrade menu, beta menu.
 
 **update phase**:
 The state of the self-update surface, one of `up-to-date`, `available`, `installing`, `applied`, `failed`: the footer banner and the update card render from it. `available` carries the badge; `installing` means the update op is running (the task queue accepts nothing else until it ends); `applied` is installed-but-not-running — the banner clears, and the persistent "Update installed — restart oc-sandbox to apply" note stays on the update card, with a completion toast; `failed` keeps the error visible until the next attempt.
@@ -592,7 +600,7 @@ Stays unauthenticated for simplicity; handles rate limit failures gracefully wit
 Sets a simple user agent identifying the opencode-sandbox install script for GitHub API requests.
 
 **version comparison**:
-The update check's comparison of the installed release tag against the latest GitHub release; non-comparable or unknown tags count as outdated (update offered). The interactive install script itself still prompts regardless of versions.
+The update check's comparison of the installed release tag against the latest regular release; channel-aware: an installed prerelease offers the regular Update whenever the tags differ, regardless of direction (the exit hatch back to stable — suffix-blind equality never reads as up-to-date), a stable install compares by numeric segments (older means offered, newer or equal means up-to-date), and non-comparable or unknown tags count as outdated (update offered). The interactive install script itself still prompts regardless of versions.
 
 **special file handling**:
 The update flow's file-disposition rules (ADR 0044): preserve checks run against the flattened runtime layout (`$target_dir/toolchains/custom/`, `$target_dir/searxng/settings.yml`, …), never `dist/`-prefixed paths — the former `dist/`-prefixed checks missed real flattened installs and clobbered user-edited searxng settings (fixed alongside the toolchain-sets cutover, install tests follow); see configuration preservation for the list itself.

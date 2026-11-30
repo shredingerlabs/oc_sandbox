@@ -1546,7 +1546,8 @@
       elt.getAttribute("data-confirm-title") || "Are you sure?",
       elt.getAttribute("data-confirm-question") || "",
       elt.getAttribute("data-confirm-label") || "Confirm",
-      function () { evt.detail.issueRequest(true); }
+      function () { evt.detail.issueRequest(true); },
+      elt.hasAttribute("data-confirm-danger") // ADR-0046: danger confirms render a red OK
     );
   });
 
@@ -1565,11 +1566,13 @@
   // --- shared confirm popup (ADR-0021 set): per-action copy, Cancel-safe ---
   var confirmEl = document.querySelector('[data-role="confirm"]');
   var confirmState = null;
-  function showConfirm(title, body, okLabel, onOk) {
+  function showConfirm(title, body, okLabel, onOk, danger) {
     confirmState = onOk;
     confirmEl.querySelector('[data-role="confirm-title"]').textContent = title;
     confirmEl.querySelector('[data-role="confirm-body"]').textContent = body;
-    confirmEl.querySelector('[data-role="confirm-ok"]').textContent = okLabel;
+    var okBtn = confirmEl.querySelector('[data-role="confirm-ok"]');
+    okBtn.textContent = okLabel;
+    okBtn.className = danger ? "btn danger" : "btn primary";
     confirmEl.hidden = false;
     confirmEl.querySelector('[data-role="confirm-cancel"]').focus();
   }
@@ -1661,6 +1664,26 @@
   //     the pane under the card; there is no in-WebUI restart.
   var bannerEl = document.querySelector('[data-role="update-banner"]');
   var updateOp = null; // the running/last update op — the log pane's filter
+  // ADR-0046 channel helpers — the Go side's grammar mirrored for the
+  // SSE render: a prerelease tag carries a "-" suffix after its numeric
+  // base; "preNewer" orders two tags' segments (the exit-hatch verdict
+  // stays honest about direction).
+  function preSuffix(tag) {
+    return /^v?\d+(\.\d+)*-/.test(tag || "");
+  }
+  function tagSegs(tag) {
+    var m = /^v?(\d+(?:\.\d+)*)/.exec(tag || "");
+    return m ? m[1].split(".").map(Number) : null;
+  }
+  function preNewer(a, b) {
+    var x = tagSegs(a), y = tagSegs(b);
+    if (!x || !y) return false;
+    var n = Math.min(x.length, y.length); // shorter-as-older, the Go cmpSegments grammar
+    for (var i = 0; i < n; i++) {
+      if (x[i] !== y[i]) return x[i] > y[i];
+    }
+    return x.length > y.length;
+  }
   function onUpdate(ev) {
     var st;
     try { st = JSON.parse(ev.data); } catch (e) { return; }
@@ -1696,12 +1719,31 @@
     var rowVerdict = card.querySelector('[data-role="update-verdict"]');
     var rowInstalled = card.querySelector('[data-role="update-installed"]');
     var rowLatest = card.querySelector('[data-role="update-latest"]');
+    var rowPre = card.querySelector('[data-role="update-prerelease"]');
+    var rowPreNote = card.querySelector('[data-role="update-pre-note"]');
     var rowError = card.querySelector('[data-role="update-error"]');
     var rowNote = card.querySelector('[data-role="update-note"]');
     var runBtn = card.querySelector('[data-role="update-run"]');
+    var preBtn = card.querySelector('[data-role="update-run-prerelease"]');
     if (st.installed && rowInstalled) rowInstalled.textContent = "Installed version: " + st.installed;
     if (st.latest && rowLatest && st.phase !== "installing") rowLatest.textContent = "Latest version: " + st.latest;
+    // ADR-0046: the prerelease tag rides the event only while the row
+    // renders; the row marks current when installed is exactly it, and
+    // the prerelease build note stays lit on any prerelease install.
+    if (rowPre) {
+      rowPre.hidden = !st.pre;
+      if (st.pre) rowPre.textContent = "Latest prerelease: " + st.pre + (st.installed === st.pre ? " (current)" : "");
+    }
+    if (rowPreNote) rowPreNote.hidden = !preSuffix(st.installed);
+    if (preBtn) {
+      preBtn.hidden = !st.pre || st.installed === st.pre;
+      if (st.phase === "installing") preBtn.setAttribute("disabled", "");
+      else preBtn.removeAttribute("disabled");
+    }
     var verdict = { "available": "Update available!", "up-to-date": "You are up to date.", "installing": "Updating…" }[st.phase] || "";
+    if (st.phase === "available" && preSuffix(st.installed) && preNewer(st.installed, st.latest)) {
+      verdict = "Update available! (downgrade to the latest stable release)";
+    }
     if (rowVerdict) {
       rowVerdict.textContent = verdict;
       rowVerdict.dataset.phase = st.phase;

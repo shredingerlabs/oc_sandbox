@@ -1,0 +1,21 @@
+# Two-Channel Update Model: Prerelease Opt-In with the Regular Update as Exit Hatch
+
+The self-update surface gains a prerelease channel whose single source of truth is GitHub's pre-release flag — exactly what `create-release.sh --pre-release` marks; no tag-pattern detection, no semver-suffix identity. **Latest prerelease** = the newest created marked release (first `prerelease: true` in the releases list), captured by the same update check that fetches the latest regular release (one more unauthenticated GitHub call, same 5s timeout, silent-fail). The update menu renders a **prerelease row** only while the latest prerelease is strictly newer than the latest regular release — suffix-ignoring segment compare, keyed to latest-regular, never to installed (an unparseable latest-regular hides the row: "newer" is a claim, not a guess) — and its **Update to prerelease** rides the unchanged exclusive update op (install script fetched fresh from `main`, `--version <tag>` appended) behind the danger confirm: red Confirm, warning line ("prereleases may be unstable; the regular Update returns to the latest stable release"). The regular Update becomes the **exit hatch**: `updateAvailable` turns channel-aware — an installed prerelease offers the latest regular release whenever the tags differ, regardless of direction; stable installs keep pure numeric ordering; unknown/unparseable tags stay outdated. That rule fixes a stuck state rather than adding a feature: `parseSemver` truncates `-suffix`, so today an installed prerelease reads up-to-date both against an older stable (rc-of-newer) and against its own base's stable (rc-of-equal) — no exit existed at all. The footer badge stays keyed to the regular stream only (it fires on prerelease installs whenever tags differ — an honest downgrade offer until stable catches up), a persistent **prerelease-build** note rides the update card, and the CLI is untouched — `--version` already installs any tag; no `--prerelease` convenience flag.
+
+## Considered Options
+
+- **Full semver precedence (`rc.1 < rc.2 < X`)**: proper ordering among prereleases — buys nothing the rules need, since the prerelease row always targets the newest marked release and the regular stream never orders prereleases. The channel-first comparison is the whole semantics. Rejected.
+- **Tag-pattern detection (any `-beta`/`-rc`/`-nightly` tag counts)**: a second source of truth beside GitHub's flag, drifting the moment a release is mis-marked; the release tooling already marks. Rejected.
+- **Badge only on true upgrades (quiet downgrade while on a prerelease)**: hides the exit hatch — the badge is the exit. Rejected.
+- **A `--prerelease` flag on install.sh**: `--version` already covers the CLI; the WebUI invokes the script directly with the tag. Rejected — minimum code.
+- **Prerelease visibility via the HTML-scrape fallback**: scraping the releases list is brittle, and the fallback exists for API outages, not feature surface. API-only, silent-fail; the row is simply absent when the API is down. Rejected.
+
+## Consequences
+
+- **A prerelease install keeps the badge lit** — the downgrade to latest regular is the offered update — until stable catches up past the prerelease's base; the card's prerelease-build note keeps the offer unsurprising.
+- **Row visibility ignores installed version**: a user who `--version`'d ahead of latest sees the row even when taking it means stepping down into the prerelease; the danger confirm gates the accident.
+- **A same-base prerelease is invisible once its stable ships** (`X-rc < X`): the row disappears, and a user left on that rc still gets the regular upgrade offer (tags differ).
+- **Test surface shifts with the semantics**: `updateAvailable`'s comparison table gains the channel rules (rc-vs-older-stable, rc-vs-equal-stable, rc-vs-same-tag), the smoke-pinned install arg vector gains `--version` on prerelease runs, and the update-check stubs answer a releases-list call.
+- **Docs**: README §Update gains a prerelease paragraph; GLOSSARY.md already carries prerelease, latest prerelease, and the sharpened latest release / update check / update menu / version comparison.
+
+*Rationale: grill-with-docs design session, November 2026 — "add the option to update to a prerelease (with warning); a regular Update up-/downgrades from prerelease to latest regular release."*
