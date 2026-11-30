@@ -6,5 +6,5 @@
 # rewrite, never floating.
 USER dev
 RUN mkdir -p ~/.profile.d \
-    && curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.90.0
+    && curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.100.1
 RUN printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' > ~/.profile.d/rust.sh

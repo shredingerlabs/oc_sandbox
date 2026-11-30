@@ -4,4 +4,4 @@
 # bumps arrive via the update-flow rewrites.
 USER root
 RUN pip3 install --break-system-packages --no-cache-dir \
-        pyvisa==1.14.1 pyvisa-py==0.7.2 pyusb==1.2.1
+        pyvisa==1.16.2 pyvisa-py==0.8.1 pyusb==1.3.1

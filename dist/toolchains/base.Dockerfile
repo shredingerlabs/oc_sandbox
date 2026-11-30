@@ -41,7 +41,7 @@ RUN curl -fsSL "https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0/downloads/
 # --- OpenCode — pinned ----------------------------------------------------------
 # GitHub release asset with the version embedded (the floating
 # opencode.ai/update/api/latest channel died with CACHEBUST).
-RUN curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.2/opencode-linux-x64.tar.gz \
+RUN curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz \
         | tar xz -C /usr/local/bin opencode \
     && chmod +x /usr/local/bin/opencode
 
@@ -62,7 +62,7 @@ RUN pip3 install --break-system-packages --no-cache-dir \
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g npm@12.0.2 mcp-searxng@2.12.0
+    && npm install -g npm@12.2.3 mcp-searxng@2.12.0
 
 # --- Dev user + the ~/.profile.d hook (§2) --------------------------------------
 # PATH/env additions from toolchain fragments ride ~/.profile.d/<id>.sh hooks;

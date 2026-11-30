@@ -23,4 +23,4 @@ RUN apt-get update \
     && rm -f /usr/local/bin/udevadm \
     && rm -rf /var/lib/apt/lists/* libps2000*.deb libps2000a*.deb libpicoipp*.deb
 RUN pip3 install --break-system-packages --no-cache-dir \
-        picoscope==0.2.6 picosdk==1.0.0
+        picoscope==0.7.33 picosdk==1.1

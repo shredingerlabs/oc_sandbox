@@ -4,5 +4,5 @@
 # update-flow rewrites.
 USER root
 RUN pip3 install --break-system-packages --no-cache-dir \
-        numpy==2.1.0 scipy==1.14.0 matplotlib==3.9.2 \
-        pandas==2.2.3 openpyxl==3.1.5 pillow==11.0.0
+        numpy==2.5.5 scipy==1.18.1 matplotlib==3.11.2 \
+        pandas==3.1.1 openpyxl==3.1.5 pillow==13.0.0

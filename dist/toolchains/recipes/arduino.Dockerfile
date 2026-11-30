@@ -5,7 +5,7 @@
 # by the payload dump).
 # extra: /usr/local/bin/arduino-cli
 USER root
-RUN curl -fsSL https://downloads.arduino.cc/arduino-cli/arduino-cli_0.35.3_Linux_64bit.tar.gz \
+RUN curl -fsSL https://downloads.arduino.cc/arduino-cli/arduino-cli_1.6.0_Linux_64bit.tar.gz \
         | tar xz -C /usr/local/bin arduino-cli \
     && apt-get update && apt-get install -y --no-install-recommends simavr \
     && rm -rf /var/lib/apt/lists/*

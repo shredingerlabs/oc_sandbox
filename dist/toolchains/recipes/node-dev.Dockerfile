@@ -5,19 +5,19 @@
 # author-declared extras for the payload dump. Versions are exact pins;
 # bumps arrive via the update-flow rewrites.
 # extra: /usr/lib/node_modules/typescript
+# extra: /usr/lib/node_modules/@typescript
 # extra: /usr/lib/node_modules/jest
 # extra: /usr/lib/node_modules/pnpm
 # extra: /usr/lib/node_modules/corepack
 # extra: /usr/lib/node_modules/better-sqlite3
 # extra: /usr/bin/tsc
-# extra: /usr/bin/tsserver
 # extra: /usr/bin/jest
 # extra: /usr/bin/pnpm
 # extra: /usr/bin/pnpx
 USER root
 RUN npm install -g \
-        typescript@5.7.2 \
-        jest@29.7.0 \
-        pnpm@9.15.1 \
-        corepack@0.30.0 \
-        better-sqlite3@11.8.1
+        typescript@7.0.2 \
+        jest@30.5.2 \
+        pnpm@12.23.0 \
+        corepack@0.36.0 \
+        better-sqlite3@13.2.0
