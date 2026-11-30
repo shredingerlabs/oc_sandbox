@@ -1423,6 +1423,41 @@ func TestWsSettingsVCSHostVisibility(t *testing.T) {
 	}
 }
 
+// The VCS Tracking row's Web login (device-flow) button mirrors the
+// Host field's visibility: hidden server-side for own GitLab (the
+// instance needs an admin OAuth app — paste the token), visible for
+// the other kinds; main.js re-toggles it when the Tracker kind select
+// moves. The backend keeps accepting the flow (ADR-0035) — hiding is
+// UI-only.
+func TestWsSettingsVCSWebLoginVisibility(t *testing.T) {
+	fx := newCreateFixture(t, nil)
+	seedWorkspace(t, fx.home, "alpha", "swdev", nil)
+	root := rootOf(t, fx.home, "alpha")
+	patchTracking := func(label string) {
+		t.Helper()
+		if err := sandboxcfg.PatchString(fx.home, sandboxcfg.Path(root), "vcs_tracking", label); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// own GitLab: the button renders hidden.
+	patchTracking("own GitLab")
+	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
+	if !strings.Contains(doc, `data-field="device-login" hidden`) {
+		t.Fatalf("own GitLab must hide the Web login button:\n%s", doc)
+	}
+
+	// github.com: visible — the button renders without hidden.
+	patchTracking("github.com")
+	doc = body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
+	if strings.Contains(doc, `data-field="device-login" hidden`) {
+		t.Fatalf("github row must show the Web login button:\n%s", doc)
+	}
+	if !strings.Contains(doc, `data-field="device-login"`) {
+		t.Fatalf("github row must render the Web login button:\n%s", doc)
+	}
+}
+
 // --- frontend wiring (#157) -----------------------------------------------------
 
 // The shell script wires the settings screen: card settings icon jump,
@@ -1442,6 +1477,7 @@ func TestFrontendWsSettingsWiring(t *testing.T) {
 		`vcs-prefill`,         // VCS catalog prefill
 		`"settings"`,          // the card settings icon jump
 		`data-field="host"`,   // the Tracker kind select toggles Host visibility
+		`data-field="device-login"`, // the kind select toggles Web login visibility
 		`settings-toolchains`, // #208: the Toolchains row's chip/multi-select sync
 		`settings-bundles`,    // #208: the bundle chips preset the multi-select
 		`tc-count`,            // #208: the n-of-m header re-derives

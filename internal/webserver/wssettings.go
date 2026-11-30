@@ -285,7 +285,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
               data-confirm-question="Credentials for this tracker already exist — replace them with the typed token?"
               data-confirm-label="Replace"{{end}}>New token login</button>
           {{if .VCSHasCreds}}<button type="submit" class="btn ghost" name="replace" value="keep">Re-login</button>{{end}}
-          <button type="submit" class="btn ghost" name="login" value="device"
+          <button type="submit" class="btn ghost" name="login" value="device" data-field="device-login"{{if eq .VCSKind "gitlab_self"}} hidden{{end}}
             {{if not .Running}}disabled{{end}}
             {{if and .Running .VCSHasCreds}}data-confirm-popup data-confirm-title="Replace credentials?"
               data-confirm-question="Credentials for this tracker already exist — replace them via the browser login?"

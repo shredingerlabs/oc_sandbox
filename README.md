@@ -194,8 +194,9 @@ leaves the stored credentials untouched), **Re-login** keeps the stored
 credentials while the tracker moves, and **Web login**
 runs the browser device flow — the one-time code and verification link
 render inline while the container CLI polls until authorized
-(github/gitlab only; own-GitLab instances may need an admin OAuth app, in
-which case paste the token). Both paths end in the same host-side
+(github/gitlab.com only; the button hides for own GitLab — those
+instances may need an admin OAuth app, so paste the token there). Both
+paths end in the same host-side
 credential files (`gh-cli/hosts.yml`, `glab-cli/config.yml` or
 `vcs/hosts.yml`, plus the git credential bridge). Login needs a running
 container; pasting works while stopped. See ADR-0035.

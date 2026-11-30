@@ -189,6 +189,14 @@
     return kind === "github" || kind === "gitlab" || kind === "none";
   }
 
+  // deviceLoginHidden: the Web login (device-flow) button does not
+  // apply to own GitLab — the instance needs an admin OAuth app — so
+  // the button hides when the Tracker kind is gitlab_self; the initial
+  // hidden state renders server-side, like the Host field's.
+  function deviceLoginHidden(kind) {
+    return kind === "gitlab_self";
+  }
+
   // Catalog prefill selects (#157): picking an entry prefills the form
   // fields from the option's data-* attributes — free-form stays.
   document.addEventListener("change", function (ev) {
@@ -220,6 +228,8 @@
       // fires, so sync the Host field's visibility with it here.
       var hostField = f.querySelector('[data-field="host"]');
       if (hostField) hostField.hidden = hostlessKind(kindIn.value);
+      var loginBtn = f.querySelector('[data-field="device-login"]');
+      if (loginBtn) loginBtn.hidden = deviceLoginHidden(kindIn.value);
       return;
     }
     // VCS Tracker: the Host field only applies to gitlab_self — plus the
@@ -231,6 +241,8 @@
       var f = sel.closest("form");
       var host = f && f.querySelector('[data-field="host"]');
       if (host) host.hidden = hostlessKind(sel.value);
+      var loginBtn = f && f.querySelector('[data-field="device-login"]');
+      if (loginBtn) loginBtn.hidden = deviceLoginHidden(sel.value);
       return;
     }
   });
