@@ -143,16 +143,25 @@ chmod +x "$fake_bin/df"
 
 # curl mock: the builder's _network_probe HEAD probe (#212, §7 item 3)
 # must never touch the network here — every HEAD answers success unless
-# CURL_FAIL_HOSTS names the host (exit 7, connection-refused parity).
-# The probed URLs log into $CURL_LOG (one per line).
+# CURL_FAIL_HOSTS names the host (both samples fail — offline parity,
+# exit 7) or CURL_FLAKE_HOSTS does (the first sample fails, the retry
+# answers — transient-blip parity, exit 7 once). The probed URLs log
+# into $CURL_LOG (one per line).
 cat > "$fake_bin/curl" <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do
-  [[ "$a" == https://* ]] && printf '%s\n' "$a" >> "${CURL_LOG:-/dev/null}"
+  [[ "$a" == http://* ]] && printf '%s\n' "$a" >> "${CURL_LOG:-/dev/null}"
+done
+for h in ${CURL_FLAKE_HOSTS:-}; do
+  for a in "$@"; do
+    if [[ "$a" == "http://$h" ]]; then
+      [[ "$(grep -cxF "http://$h" "$CURL_LOG")" -eq 1 ]] && exit 7
+    fi
+  done
 done
 for h in ${CURL_FAIL_HOSTS:-}; do
   for a in "$@"; do
-    if [[ "$a" == "https://$h" ]]; then
+    if [[ "$a" == "http://$h" ]]; then
       exit 7
     fi
   done
@@ -964,7 +973,7 @@ printf 'cached-skip precedence test passed\n'
 PODMAN_MISSING_IMAGES="$expected_tag" run_script --base
 for want in docker.io archive.ubuntu.com security.ubuntu.com pypi.org \
             registry.npmjs.org gitlab.com github.com deb.nodesource.com; do
-  grep -q "^https://$want\$" "$CURL_LOG" \
+  grep -q "^http://$want\$" "$CURL_LOG" \
     || { printf 'probe missed host %s (log: %s)\n' "$want" "$(cat "$CURL_LOG")" >&2; exit 1; }
 done
 [[ "$(wc -l < "$CURL_LOG")" -le 12 ]]  # distinct hosts only — no per-line spam
@@ -972,11 +981,14 @@ grep -q -- "build --network host -t $expected_tag" "$PODMAN_LOG"
 printf 'probe host mapping test passed\n'
 
 # 13b: an offline base pull refuses naming the base image, the unreachable
-# host and the escape — no build call.
+# host and the escape — no build call. Both samples must have failed
+# (exactly the one retry — bounded, no sample spam).
 : > "$PODMAN_LOG"
+: > "$CURL_LOG"
 CURL_FAIL_HOSTS="docker.io" PODMAN_MISSING_IMAGES="$expected_tag" \
   run_script_failing --base
 grep -q 'refusing to build — the base image needs downloads; cannot reach: docker.io. Connect and retry, or Build later.' "$test_home/err.log"
+[[ "$(grep -cxF "http://docker.io" "$CURL_LOG")" -eq 2 ]]
 if grep -q '^build ' "$PODMAN_LOG"; then
   printf 'offline probe let a build through\n' >&2
   exit 1
@@ -1002,7 +1014,7 @@ printf 'offline component probe refusal test passed\n'
 : > "$CURL_LOG"
 run_script --base
 grep -q -- "$expected_tag already exists — skipping" "$test_home/out.log"
-if grep -q 'https://' "$CURL_LOG"; then
+if grep -q 'http://' "$CURL_LOG"; then
   printf 'a fully-cached plan probed the network\n' >&2
   exit 1
 fi
@@ -1014,11 +1026,23 @@ printf 'cached plan never probes test passed\n'
 : > "$CURL_LOG"
 set_one_tag="$(tc_set_tag "$base_dockerfile" rust "$fixture_dist/toolchains/recipes/rust.Dockerfile")"
 PODMAN_MISSING_IMAGES="$set_one_tag" run_script --set rust
-if grep -q 'https://' "$CURL_LOG"; then
+if grep -q 'http://' "$CURL_LOG"; then
   printf 'an assembly-only plan probed the network\n' >&2
   exit 1
 fi
 grep -q -- "build --network=none -t $set_one_tag" "$PODMAN_LOG"
 printf 'assembly-only probe skip test passed\n'
+
+# 13f: a transient blip fails the first sample — the retry answers and
+# the build proceeds (a false red must not block a buildable host; the
+# false-red direction blocks work, the false-green direction is
+# recoverable).
+: > "$PODMAN_LOG"
+: > "$CURL_LOG"
+CURL_FLAKE_HOSTS="static.rust-lang.org" PODMAN_MISSING_IMAGES="$tc_tag" \
+  run_script --tc rust
+[[ "$(grep -cxF "http://static.rust-lang.org" "$CURL_LOG")" -eq 2 ]]
+grep -q -- "build -q --network host -t $tc_tag" "$PODMAN_LOG"
+printf 'transient probe retry test passed\n'
 
 printf 'build-images tests passed\n'

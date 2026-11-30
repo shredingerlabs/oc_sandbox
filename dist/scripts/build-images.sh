@@ -241,10 +241,14 @@ disk_preflight() {
   fi
 }
 
-# _network_probe — the §7 item 3 preflight, filled by #212: one HEAD per
-# distinct source host of the plan's download needs, host-proxy-env aware
-# (curl honors the proxy environment; builds never traverse squid, so no
-# allowlist entries ever), short timeout. The caller's scope names the
+# _network_probe — the §7 item 3 preflight, filled by #212: up to two
+# HEAD samples per distinct source host of the plan's download needs
+# (one retry after a short pause — a transient blip failing one sample
+# must not refuse a build the fetch would happily run; both must fail),
+# host-proxy-env aware (curl honors the proxy environment; builds never
+# traverse squid, so no allowlist entries ever), short per-sample
+# timeout, plain HTTP like the Go probe (the probe checks reachability,
+# not TLS). The caller's scope names the
 # plan (base_exists, base_file, build_ids, recipe_of — bash dynamic
 # scoping): a missing base image adds docker.io (the FROM pull) and the
 # base recipe's own sources, every missing component adds its recipe's
@@ -276,7 +280,9 @@ _network_probe() {
     done < <(recipe_hosts "$f")
   done
   for h in $(printf '%s\n' "${hosts[@]}" | LC_ALL=C sort -u); do
-    curl -sI --max-time 3 -o /dev/null "https://$h" || bad+="$h,"
+    curl -sI --max-time 3 -o /dev/null "http://$h" \
+      || { sleep 0.25; curl -sI --max-time 3 -o /dev/null "http://$h"; } \
+      || bad+="$h,"
   done
   if [[ -n "$bad" ]]; then
     bad="${bad%,}"
