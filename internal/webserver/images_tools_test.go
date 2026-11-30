@@ -268,6 +268,46 @@ func TestImagesRecipeLatestCheck(t *testing.T) {
 	}
 }
 
+// The per-row re-check: each tools row carries its own check form
+// posting the row's anchor — the screen-level affordance for the
+// handler's single-tool mode (decision: check-all + per-tool re-check).
+func TestImagesRecipeEditorPerRowRecheck(t *testing.T) {
+	f := pinServer(t)
+
+	out := body(t, post(t, f.s.URL()+"images/edit", "tag=go"))
+	// check-all + one re-check per pinned row (platformio, pnpm)
+	if n := strings.Count(out, "images/recipe/latest"); n != 3 {
+		t.Fatalf("images/recipe/latest posts = %d, want 3 (check-all + one per row)", n)
+	}
+	if n := strings.Count(out, `class="pin-recheck"`); n != 2 {
+		t.Fatalf("per-row re-check forms = %d, want 2", n)
+	}
+	if !strings.Contains(out, `name="anchor" value="platformio==6.1.16"`) {
+		t.Fatal("the row's re-check form must carry the row's anchor")
+	}
+}
+
+// The row's delta is honest: a pin whose version does not compare
+// numerically (1.0.0b1) never renders the update arrow — even when the
+// registry returns the same string (the update card's "unparseable
+// counts as outdated" semantics are for its own stuck-state copy; a
+// tools row would lie).
+func TestImagesRecipeLatestNoFalseDelta(t *testing.T) {
+	f := pinServer(t)
+	if err := os.WriteFile(f.recipe, []byte("RUN pip3 install --break-system-packages pkgx==1.0.0b1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	latestServe(t, "pypi", "/pypi/pkgx/json", `{"info":{"version":"1.0.0b1"}}`)
+
+	out := body(t, post(t, f.s.URL()+"images/recipe/latest", pinForm("id", "go")))
+	if strings.Contains(out, "→") {
+		t.Fatalf("an unparseable pin must not claim an update:\n%s", out[strings.Index(out, "pkgx"):])
+	}
+	if !strings.Contains(out, "latest 1.0.0b1") {
+		t.Fatal("the row must still show the looked-up version, plainly")
+	}
+}
+
 // A failed lookup is honest in the row, never an error page.
 func TestImagesRecipeLatestFailure(t *testing.T) {
 	f := pinServer(t)

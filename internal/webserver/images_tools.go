@@ -17,10 +17,10 @@ import (
 	"html"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
-	"github.com/shredingerlabs/oc-sandbox/internal/config"
 	"github.com/shredingerlabs/oc-sandbox/internal/discovery"
 )
 
@@ -80,11 +80,12 @@ func (s *Server) toolsFragment(id string, results map[string]latestResult) strin
 
 // toolsRow renders one tool row: name + kind, the editable version
 // (the Apply form splices through the save pipeline; the draft key
-// keeps a refused apply's typed version), the latest column.
+// keeps a refused apply's typed version), the advisory latest column
+// with the row's own re-check form (the handler's single-tool mode).
 func (s *Server) toolsRow(id string, tool discovery.RecipeTool, res latestResult) string {
 	var b strings.Builder
 	b.WriteString(`<tr><td class="t">` + html.EscapeString(tool.Name) + ` <span class="unit-sub">` + html.EscapeString(string(tool.Kind)) + `</span></td>`)
-	b.WriteString(`<td class="rc"><form class="pin-form" hx-post="images/recipe/pin" hx-target="closest section" hx-swap="outerHTML" data-draft-key="pin:` + html.EscapeString(id) + `:` + tool.Anchor + `">`)
+	b.WriteString(`<td class="rc"><form class="pin-form" hx-post="images/recipe/pin" hx-target="closest section" hx-swap="outerHTML" data-draft-key="pin:` + html.EscapeString(id) + `:` + html.EscapeString(tool.Anchor) + `">`)
 	b.WriteString(`<input type="hidden" name="id" value="` + html.EscapeString(id) + `">`)
 	b.WriteString(`<input type="hidden" name="anchor" value="` + html.EscapeString(tool.Anchor) + `">`)
 	b.WriteString(`<input name="version" value="` + html.EscapeString(tool.Version) + `" spellcheck="false" aria-label="version of ` + html.EscapeString(tool.Name) + `">`)
@@ -94,15 +95,36 @@ func (s *Server) toolsRow(id string, tool discovery.RecipeTool, res latestResult
 	switch {
 	case res.err != "":
 		b.WriteString(`<span class="marker st-off">⚠ ` + html.EscapeString(res.err) + `</span>`)
-	case res.version != "" && updateAvailable(tool.Version, res.version):
-		b.WriteString(`<span class="marker st-running">→ ` + html.EscapeString(res.version) + `</span>`)
 	case res.version != "":
-		b.WriteString(`<span class="unit-sub">up to date (` + html.EscapeString(res.version) + `)</span>`)
+		b.WriteString(toolDelta(tool.Version, res.version))
 	default:
 		b.WriteString(`<span class="unit-sub">—</span>`)
 	}
-	b.WriteString(`</td></tr>`)
+	b.WriteString(`<form class="pin-recheck" hx-post="images/recipe/latest" hx-target="#tools-` + html.EscapeString(id) + `" hx-swap="outerHTML">`)
+	b.WriteString(`<input type="hidden" name="id" value="` + html.EscapeString(id) + `">`)
+	b.WriteString(`<input type="hidden" name="anchor" value="` + html.EscapeString(tool.Anchor) + `">`)
+	b.WriteString(`<button type="submit" class="btn ghost" title="re-check this tool">check</button>`)
+	b.WriteString(`</form></td></tr>`)
 	return b.String()
+}
+
+// toolDelta renders one row's honest delta against a looked-up latest:
+// the update arrow only when both versions compare numerically and the
+// pin is behind; "up to date" when they compare equal; a plain "latest
+// X" when either is unparseable — no delta claim without a comparison
+// (the update card's unparseable-means-outdated rule serves its
+// stuck-state copy and would lie here).
+func toolDelta(current, latest string) string {
+	ci, okC := parseSemver(current)
+	li, okL := parseSemver(latest)
+	switch {
+	case okC && okL && slices.Compare(ci, li) < 0:
+		return `<span class="marker st-running">→ ` + html.EscapeString(latest) + `</span>`
+	case okC && okL:
+		return `<span class="unit-sub">up to date (` + html.EscapeString(latest) + `)</span>`
+	default:
+		return `<span class="unit-sub">latest ` + html.EscapeString(latest) + `</span>`
+	}
 }
 
 // extractTools extracts a recipe's tools under its grammar: the base
@@ -205,11 +227,5 @@ func (s *Server) handleImagesRecipePin(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(s.renderImages("applied nothing — the recipe lint refused the result: "+strings.Join(reasons, "; "), 0, id)))
 		return
 	}
-	snapshotPristine(path, s.recipeSnapshotPath(id))
-	if err := config.AtomicWrite(s.home(), path, spliced); err != nil {
-		_, _ = w.Write([]byte(s.renderImages("recipe could not be written: "+err.Error(), 0, id)))
-		return
-	}
-	markDraftSaved(w)
-	_, _ = w.Write([]byte(s.renderImages("", s.launchEditorGC(), "")))
+	s.saveRecipeContent(w, id, path, spliced)
 }

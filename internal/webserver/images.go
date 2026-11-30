@@ -627,6 +627,17 @@ func (s *Server) handleImagesRecipeSave(w http.ResponseWriter, r *http.Request) 
 		_, _ = w.Write([]byte(s.renderImages(msg, 0, id)))
 		return
 	}
+	s.saveRecipeContent(w, id, path, content)
+}
+
+// saveRecipeContent lands an already-linted recipe through the editor's
+// save pipeline — write-once pristine snapshot, atomic write, the
+// draft-clear signal, the follow-up GC pass — the one tail shared by
+// the editor's Save and the tools table's Apply (the pipeline grows in
+// one place only). Renders the screen itself: a write failure is the
+// refusal with the editor open, success closes it with the GC op in
+// the log pane.
+func (s *Server) saveRecipeContent(w http.ResponseWriter, id, path, content string) {
 	snapshotPristine(path, s.recipeSnapshotPath(id))
 	if err := config.AtomicWrite(s.home(), path, content); err != nil {
 		_, _ = w.Write([]byte(s.renderImages("recipe could not be written: "+err.Error(), 0, id)))

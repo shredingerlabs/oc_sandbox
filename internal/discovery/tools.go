@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -59,10 +60,10 @@ var argRe = regexp.MustCompile(`^[[:space:]]*ARG([[:space:]]|$)`)
 // ARG anywhere, the first FROM pins ubuntu:24.04 inline), then the
 // base-only directive lines drop and the shared logical-line walk runs
 // over the rest.
-func baseRecipeRecords(path string) (reasons []string, recs []RecipeRecord, err error) {
-	f, ferr := os.Open(path)
-	if ferr != nil {
-		return []string{fmt.Sprintf("toolchains: recipe file not found: %s", path)}, nil, nil
+func baseRecipeRecords(path string) ([]string, []RecipeRecord) {
+	f, err := os.Open(path)
+	if err != nil {
+		return []string{fmt.Sprintf("toolchains: recipe file not found: %s", path)}, nil
 	}
 	defer f.Close()
 	return baseRecipeText(f)
@@ -71,16 +72,16 @@ func baseRecipeRecords(path string) (reasons []string, recs []RecipeRecord, err 
 // baseRecipeText is baseRecipeRecords over open content (the splice's
 // re-parse). The FROM check reads the first FROM physical line only
 // (the builder's `grep -m1`).
-func baseRecipeText(r io.Reader) ([]string, []RecipeRecord, error) {
+func baseRecipeText(r io.Reader) ([]string, []RecipeRecord) {
 	raw, err := io.ReadAll(r)
 	if err != nil {
-		return []string{"the recipe could not be read: " + err.Error()}, nil, err
+		return []string{"the recipe could not be read: " + err.Error()}, nil
 	}
 	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	var kept []string
 	for _, line := range strings.Split(text, "\n") {
 		if argRe.MatchString(line) {
-			return []string{"base recipe uses ARG — the base pins everything inline; build args bake out-of-band state invisible to the content hash"}, nil, nil
+			return []string{"base recipe uses ARG — the base pins everything inline; build args bake out-of-band state invisible to the content hash"}, nil
 		}
 		if baseOnlyRe.MatchString(line) {
 			continue
@@ -96,19 +97,19 @@ func baseRecipeText(r io.Reader) ([]string, []RecipeRecord, error) {
 			break
 		}
 	}
-	return reasons, recs, nil
+	return reasons, recs
 }
 
 // recipeRecordsText parses open recipe content under the selected
 // grammar: the units' strict fragment rules, or the base's
 // base-only-directive filter (the builder's lint_base) — the splice's
 // conflict re-parse runs the file's own grammar.
-func recipeRecordsText(r io.Reader, base bool) ([]string, []RecipeRecord, error) {
+func recipeRecordsText(r io.Reader, base bool) ([]string, []RecipeRecord) {
 	if base {
 		return baseRecipeText(r)
 	}
 	reasons, recs, _ := lintRecipeText(r)
-	return reasons, recs, nil
+	return reasons, recs
 }
 
 // ExtractTools parses a valid recipe into its version-pinned tools
@@ -122,7 +123,8 @@ func ExtractTools(path string) ([]RecipeTool, []string, error) {
 	if len(reasons) > 0 {
 		return nil, nil, fmt.Errorf("%s is not a valid toolchain recipe: %s", path, strings.Join(reasons, "; "))
 	}
-	return extractToolsRecords(recs)
+	tools, apt := extractToolsRecords(recs)
+	return tools, apt, nil
 }
 
 // ExtractBaseTools is ExtractTools over the fixed base recipe: the
@@ -131,50 +133,54 @@ func ExtractTools(path string) ([]RecipeTool, []string, error) {
 // rules) — the base row's tools table parses and splices exactly what
 // the builder accepts.
 func ExtractBaseTools(path string) ([]RecipeTool, []string, error) {
-	reasons, recs, err := baseRecipeRecords(path)
+	reasons, recs := baseRecipeRecords(path)
 	if len(reasons) > 0 {
 		return nil, nil, fmt.Errorf("%s is not a valid base recipe: %s", path, strings.Join(reasons, "; "))
 	}
-	_ = err
-	return extractToolsRecords(recs)
+	tools, apt := extractToolsRecords(recs)
+	return tools, apt, nil
 }
 
 // extractToolsRecords is ExtractTools over parse records — the shared
 // body SpliceVersion re-extracts with (its conflict check re-parses the
 // exact content to find the anchor's tool).
-func extractToolsRecords(recs []RecipeRecord) (tools []RecipeTool, apt []string, err error) {
+func extractToolsRecords(recs []RecipeRecord) ([]RecipeTool, []string) {
 	seen := map[string]bool{}
 	aptSeen := map[string]bool{}
+	var tools []RecipeTool
+	var apt []string
+	addTool := func(tool RecipeTool) {
+		if !seen[tool.Anchor] {
+			seen[tool.Anchor] = true
+			tools = append(tools, tool)
+		}
+	}
+	addApt := func(name string) {
+		if !aptSeen[name] {
+			aptSeen[name] = true
+			apt = append(apt, name)
+		}
+	}
 	for _, rec := range recs {
 		if rec.Kind != "run" {
 			continue
 		}
 		for _, tool := range githubTools(rec.Text) {
-			if !seen[tool.Anchor] {
-				seen[tool.Anchor] = true
-				tools = append(tools, tool)
-			}
+			addTool(tool)
 		}
-		if tool, ok := rustupTool(rec.Text); ok && !seen[tool.Anchor] {
-			seen[tool.Anchor] = true
-			tools = append(tools, tool)
+		if tool, ok := rustupTool(rec.Text); ok {
+			addTool(tool)
 		}
 		for _, seg := range splitRunSegments(rec.Text) {
 			for _, tool := range pinTools(strings.TrimSpace(seg)) {
-				if !seen[tool.Anchor] {
-					seen[tool.Anchor] = true
-					tools = append(tools, tool)
-				}
+				addTool(tool)
 			}
 			for _, name := range aptPackages(seg) {
-				if !aptSeen[name] {
-					aptSeen[name] = true
-					apt = append(apt, name)
-				}
+				addApt(name)
 			}
 		}
 	}
-	return tools, apt, nil
+	return tools, apt
 }
 
 // githubTools extracts the github release-URL pins of one RUN text (the
@@ -265,10 +271,6 @@ func pinTools(seg string) []RecipeTool {
 	return tools
 }
 
-func isPipModule(mod string) bool {
-	return mod == "pip" || mod == "pip3"
-}
-
 // pipArgs walks an `pip install` argument list (the lint's skip rules:
 // value-taking flags consume the next token) yielding the package tokens.
 func pipArgs(args []string) []string {
@@ -280,7 +282,7 @@ func pipArgs(args []string) []string {
 			continue
 		}
 		switch {
-		case sliceContains([]string{"-r", "--requirement", "-e", "--editable", "--target", "-t", "--prefix"}, tok):
+		case slices.Contains(pipValueFlags, tok):
 			skipNext = true
 		case strings.HasPrefix(tok, "-"):
 		case strings.Contains(tok, "://"): // direct wheel URL — not a name== pin
@@ -360,15 +362,6 @@ func aptPackages(seg string) []string {
 	return nil
 }
 
-func sliceContains[S ~[]E, E comparable](s S, v E) bool {
-	for _, e := range s {
-		if e == v {
-			return true
-		}
-	}
-	return false
-}
-
 // versionRe is the clean version token a splice may write: the version
 // lands inside a shell command (pip ==x.y.z, npm @x.y.z, a download
 // URL), so anything beyond a plain version token refuses — whitespace,
@@ -386,14 +379,11 @@ func SpliceVersion(content, anchor, newVersion string, base bool) (string, error
 	if !versionRe.MatchString(newVersion) {
 		return "", fmt.Errorf("'%s' is not a version — use the exact version token (x.y.z)", newVersion)
 	}
-	reasons, recs, _ := recipeRecordsText(strings.NewReader(content), base)
+	reasons, recs := recipeRecordsText(strings.NewReader(content), base)
 	if len(reasons) > 0 {
 		return "", fmt.Errorf("the recipe no longer parses — reopen the editor: %s", strings.Join(reasons, "; "))
 	}
-	tools, _, err := extractToolsRecords(recs)
-	if err != nil {
-		return "", err
-	}
+	tools, _ := extractToolsRecords(recs)
 	var tool RecipeTool
 	found := false
 	for _, t := range tools {

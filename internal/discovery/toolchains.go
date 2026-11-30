@@ -271,7 +271,7 @@ func lintRunSegment(seg string, ln int, reasons []string) []string {
 	case "pip", "pip3":
 		isPip, args = true, fields[1:]
 	case "python3", "python":
-		if len(fields) > 2 && fields[1] == "-m" && regexp.MustCompile(`^pip3?$`).MatchString(fields[2]) {
+		if len(fields) > 2 && fields[1] == "-m" && isPipModule(fields[2]) {
 			isPip, args = true, fields[3:]
 		}
 	case "npm":
@@ -287,7 +287,7 @@ func lintRunSegment(seg string, ln int, reasons []string) []string {
 				continue
 			}
 			switch {
-			case slices.Contains([]string{"-r", "--requirement", "-e", "--editable", "--target", "-t", "--prefix"}, tok):
+			case slices.Contains(pipValueFlags, tok):
 				skipNext = true
 			case strings.HasPrefix(tok, "-"):
 			case !strings.Contains(tok, "==") && !strings.Contains(tok, "@") && !strings.Contains(tok, "://"):
@@ -314,6 +314,16 @@ func lintRunSegment(seg string, ln int, reasons []string) []string {
 }
 
 var floatToolchainRe = regexp.MustCompile(`^(stable|nightly|beta)(-[^0-9].*)?$`)
+
+// pipValueFlags are pip install's value-taking flags — shared by the
+// lint's token walk and the extractor's (one list, no drift).
+var pipValueFlags = []string{"-r", "--requirement", "-e", "--editable", "--target", "-t", "--prefix"}
+
+// isPipModule matches a `python -m <mod>` module that is pip — shared
+// by the lint and the extractor.
+func isPipModule(mod string) bool {
+	return mod == "pip" || mod == "pip3"
+}
 
 func lintRustupInit(rest string, ln int, reasons []string) []string {
 	has, val, pend := false, "", false
@@ -356,7 +366,7 @@ func LintRecipe(path string) []string {
 // the unit-grammar lint would refuse the file the builder itself
 // accepts.
 func LintBaseRecipe(path string) []string {
-	reasons, _, _ := baseRecipeRecords(path)
+	reasons, _ := baseRecipeRecords(path)
 	return reasons
 }
 

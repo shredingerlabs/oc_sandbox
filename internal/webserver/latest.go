@@ -95,6 +95,3 @@ func latestGetJSON(url string, out any) error {
 }
 
 var latestClient = &http.Client{Timeout: checkTimeout}
-
-// escapeNpmName is gone — the registry serves scoped names on their
-// plain decoded path (/@scope/pkg/latest), no %2F escaping needed.
