@@ -1755,19 +1755,42 @@
     var es = new EventSource(base + "events");
     // Crash path (§12): a hard crash pushes no shutdown — EventSource
     // reconnects on its own; a bounded watch swaps to the same
-    // server-stopped screen the quit push renders once the stream
-    // stays down, and a successful open clears the watch.
+    // server-stopped screen the quit push renders once reconnects stay
+    // dead. The watch bounds ONE continuous failure episode (armed at
+    // the first error, open clears it) — and its expiry decides on
+    // evidence, never on the deadline alone: a healthz probe runs, and
+    // a transient outage — the laptop asleep over an inactive period,
+    // or the wake race where an expired timer fires before the first
+    // reconnect lands — finds the server alive and reopens a fresh
+    // stream. Only a browser that is online yet cannot reach the server
+    // it loaded from has lost its server and gets the stub (§12). While
+    // the browser itself reports offline the verdict waits; the network
+    // coming back lets the stream reconnect (open clears the watch) or
+    // the next expiry re-probe decide.
     var downWatch = null;
     function showServerStopped() {
       es.close();
       screenEl.innerHTML =
         '<div class="stub">Server stopped — relaunch oc-sandbox.</div>'; // §12 screen stub
     }
+    function checkDown() {
+      downWatch = null;
+      fetch(location.origin + "/healthz", { cache: "no-store" }).then(
+        function (r) {
+          if (r.ok) { es.close(); connect(); } // transient outage — recover, no stub
+          else downWatch = setTimeout(checkDown, 15000);
+        },
+        function () {
+          if (navigator.onLine) showServerStopped(); // online loopback refused — server gone
+          else downWatch = setTimeout(checkDown, 15000); // browser offline (asleep) — wait
+        }
+      );
+    }
     es.addEventListener("open", function () {
       if (downWatch) { clearTimeout(downWatch); downWatch = null; }
     });
     es.addEventListener("error", function () {
-      if (!downWatch) downWatch = setTimeout(showServerStopped, 15000);
+      if (!downWatch) downWatch = setTimeout(checkDown, 15000);
     });
     es.addEventListener("line", function (ev) { onLine(ev); });
     es.addEventListener("workspace", function (ev) {
