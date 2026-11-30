@@ -420,9 +420,17 @@ func NativeNetProbe(hosts []string) []string {
 // unreachable ones, sorted; the proxy resolver is the seam that keeps
 // the probe testable (the stdlib resolver snapshots the proxy
 // environment on first use, so env-based test isolation is impossible).
+// The client stops at the first response — a redirect is an answer, not
+// something to chase off-host, where a dead, filtered or slow target
+// (security.ubuntu.com's root 301s to https://ubuntu.com/…) would flag
+// the answering host and refuse a build its own fetch would happily
+// run (the bash-side probe's curl -sI, no -L, does the same).
 func probeHosts(hosts []string, proxy func(*http.Request) (*url.URL, error)) []string {
 	client := &http.Client{
-		Timeout:   netProbeTimeout,
+		Timeout: netProbeTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{Proxy: proxy},
 	}
 	var unreachable []string

@@ -359,6 +359,51 @@ func TestNativeProbeUnreachableHosts(t *testing.T) {
 	}
 }
 
+// noProxy is the proxy-free resolver — the ProxyFromEnvironment shape
+// on a host with no proxy environment.
+func noProxy(*http.Request) (*url.URL, error) { return nil, nil }
+
+// The native probe's redirect path: a host that answers — a redirect
+// included ("any response proves the route") — must be proven without
+// chasing the redirect off-host. security.ubuntu.com's root answers
+// 301 → https://ubuntu.com/… : a probe that followed it would let a
+// dead, filtered or merely slow second hop (a different host, over
+// TLS) mark the answering host unreachable and refuse a build whose
+// apt fetch would happily run — the bash-side probe (curl -sI, no -L)
+// already stops at the first response.
+func TestNativeProbeStopsAtRedirect(t *testing.T) {
+	// The redirect target: dead — the pre-fix probe followed the 301,
+	// dialled it, got refused and flagged the answering host.
+	answered := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "http://127.0.0.1:1/")
+		w.WriteHeader(http.StatusMovedPermanently)
+	}))
+	h := strings.TrimPrefix(answered.URL, "http://")
+	defer answered.Close()
+	if bad := probeHosts([]string{h}, noProxy); len(bad) != 0 {
+		t.Fatalf("unreachable = %v, want the answering host proven", bad)
+	}
+
+	// The live-target variant: even a healthy redirect target must see
+	// no follow-up request — one HEAD per host, never off-host.
+	var followed bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		followed = true
+	}))
+	defer target.Close()
+	moved := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", target.URL+"/")
+		w.WriteHeader(http.StatusMovedPermanently)
+	}))
+	defer moved.Close()
+	if bad := probeHosts([]string{strings.TrimPrefix(moved.URL, "http://")}, noProxy); len(bad) != 0 {
+		t.Fatalf("unreachable = %v, want the redirecting host proven", bad)
+	}
+	if followed {
+		t.Fatal("the probe followed the redirect off-host")
+	}
+}
+
 // The construct→host mapping (§7 egress list): apt → the distro
 // mirrors, pip → PyPI, npm → registry.npmjs.org, rustup → the rust
 // hosts, a versioned URL → its own host — comment lines carry nothing,
