@@ -5,4 +5,4 @@
 USER root
 RUN pip3 install --break-system-packages --no-cache-dir \
         numpy==2.5.5 scipy==1.18.1 matplotlib==3.11.2 \
-        pandas==3.1.1 openpyxl==3.1.5 pillow==13.0.0
+        pandas==3.1.2 openpyxl==3.1.5 pillow==13.0.0

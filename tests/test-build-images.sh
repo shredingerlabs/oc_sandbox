@@ -349,7 +349,7 @@ if grep -qE '/latest(/|$)|releases/latest|api/v4/projects/gitlab-org' <<< "$code
   printf 'base recipe still floats a version on latest\n' >&2
   exit 1
 fi
-for pin in 'glab_1.133.0_linux_amd64' 'v1.133.0' \
+for pin in 'glab_1.134.0_linux_amd64' 'v1.134.0' \
            'releases/download/v2.4.3/opencode-linux-x64.tar.gz' \
            'releases/download/v0.12.1/codebase-memory-mcp-ui-linux-amd64.tar.gz'; do
   grep -q "$pin" <<< "$code" || {
