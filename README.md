@@ -24,7 +24,8 @@ A toolchain-set development sandbox running OpenCode in rootless Podman containe
   whisper.cpp server (`oc-stt`), transcript review before anything is sent,
   browser sidecar page for web sessions
 - **Workspace & git handling** — workspace wizard with VCS setup (GitHub, GitLab,
-  own GitLab), hidden token storage, git identity, in-container cloning
+  own GitLab), hidden per-workspace token storage, git identity from the tracker
+  catalog, in-container cloning
 - **Prepared skills** — first-run setup installs an engineering skill set for
   OpenCode automatically
 - **All manageable from the WebUI** — `oc-sandbox` serves the browser interface:
@@ -94,95 +95,144 @@ and exits. Quitting asks "Stop running containers before quitting? [y/N]" —
 default is to leave them running; the token dies with the process, so a stale
 tab shows the "server stopped — relaunch oc-sandbox" screen.
 
+![Terminal launcher face: tokenized WebUI URL, Open WebUI, Quit](docs/screenshots/tui-launcher.png)
+
+![Quit confirmation: stop running containers before quitting?](docs/screenshots/tui-quit-confirm.png)
+
 ### The screens
 
 The sidebar tree groups the screens; the header carries the **Standard /
 Advanced** display-mode control (re-renders immediately, persisted in
-`global_config.json`) and the dark/bright theme toggle. The footer shows the
-version and the update banner when an update is available.
+`global_config.json`) and the dark/bright theme toggle. The footer carries
+the update banner when an update is available.
+
+![The Open screen in dark theme](docs/screenshots/workspaces-open-dark.png)
 
 | Screen                          | Function                                                                                                                                                                    |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Workspace → Open**            | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web**, gear, restart, stop, and dictation-sidecar access while running |
+| **Workspace → Open**            | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web** (Console/OpenCode Advanced-only), gear, restart, stop, and dictation-sidecar access while running |
 | **Workspace → New**             | Create a workspace (the wizard below)                                                                                                                                       |
-| **Settings → Workspace Settings** | Per-workspace settings (toolchains, modes incl. HIL, start option, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list          |
+| **Settings → Workspace Settings** | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list          |
 | **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                          |
-| **Settings → Images / Containers** | Image build (`● built` / `○ missing` markers) and delete (`● in use` / `○ unused`, with sizes); container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip) |
+| **Settings → Import Workspace** | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                        |
+| **Settings → Images**           | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced) |
+| **Settings → Containers**       | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back) |
 | **Settings → Export / Restore Config** | Named config backup round trip (advanced-only)                                                                                                                 |
 | **Settings → Update / Uninstall** | Update card (§ update below) and the typed-`uninstall` wizard                                                                                                        |
 | **Settings → Proxy**            | Per-workspace proxy member: start/stop/rebuild and the inline allowlist editor (advanced-only)                                                                              |
 
+![VCS Tracker catalog](docs/screenshots/settings-vcs-tracker.png)
+
+![AI-Provider catalog](docs/screenshots/settings-ai-provider.png)
+
+![Images screen, nothing built](docs/screenshots/settings-images.png)
+
+![Image build in progress](docs/screenshots/settings-images-build-running.png)
+
 ### New Workspace
 
-The wizard asks for the **workspace source** ("Blank Workspace" or "From Repo" — clones
-happen inside the container during first-run setup), creates the workspace root,
-collects VCS host (`none`, GitHub, public GitLab, own GitLab) and tokens (hidden
-input, stored workspace-locally in `.git_local/`; both selects are fed by the
-reusable catalogs with an inline "New…" entry so an empty catalog never dead-ends),
-configures the git identity, and picks a start option:
+The wizard is a single form: it asks for the **workspace source** ("Blank
+Workspace" or "From Repo" — clones happen inside the container during first-run
+setup), the **workspace name** (derived from the repo URL on From Repo, still
+editable) and creates the workspace root under your workspaces root. **VCS
+credentials** and the **AI provider** are catalog picks — both selects are fed
+by the reusable catalogs (Settings → VCS Tracker / AI-Provider); the typed
+token is per-workspace, stored workspace-locally in `.git_local/` (hidden
+input), and the git identity rides with the picked tracker entry.
 
 Other git hosts are unsupported — pick `none` and configure git inside the
 workspace.
 
-- `console` — interactive shell in the container
-- `opencode` — OpenCode TUI
-- `web` — OpenCode web UI (background service on port 4096, published on
-  `127.0.0.1`; **Web access** opens a fresh one-time sign-in link via
-  `opencode pair` in a new tab within the click — a plain-URL fallback appears
-  when pairing fails)
+![New Workspace wizard, Standard mode](docs/screenshots/new-workspace-standard.png)
+
+![From Repo source with the repo URL field](docs/screenshots/new-workspace-from-repo.png)
+
 The **Agent** row picks the workspace kind: `Code` (default) or chat/PKM
 variants (PKM pins the toolchain set to base only — un-pinning restores
-the prior selection). The **AI provider** selection offers `none` and
-`Custom` (name, endpoint (OpenAI-compatible API), token — written to
-`opencode.json` v2 and `.opencode_data/credentials/`, see
-ADR-0022/0025). Existing credentials are kept unless **Replace** is
-chosen.
+the prior selection). The **AI provider** row offers `none` plus the
+AI-Provider catalog entries — a custom provider (name, OpenAI-compatible
+endpoint, token) is managed in Settings → AI-Provider, and the token you
+type is written to `opencode.json` v2 and `.opencode_data/credentials/`
+(see ADR-0022/0025). Replacing existing credentials is a Workspace
+Settings flow.
 
 The **Toolchain set** row offers the manifest bundles as chips (chat/pkm
 rendered "base only"); a bundle preselects the toolchain multi-select
 under it (Advanced-only: flat alphabetical list with live cached
 markers, invalid units disabled with their reason, "n of m selected"
-header) — editing the multi-select reads **Custom**. Selecting any
-hardware toolchain presets the **HIL** mode toggle (a preset, not a
-pin). While the selection's set image is missing, an **Image build** row
+header) — editing the multi-select reads **Custom**. The **Modes** row
+presets start-time flags (`use_proxy` / `offline` / `CBM-UI` / `HIL`,
+Advanced-only — selecting any hardware toolchain presets the HIL toggle,
+a preset, not a pin), **Dictation** is the per-workspace speech-to-text
+opt-in (Standard-visible, default off — see [Dictation](#dictation)),
+and **Search** (Advanced-only) picks the per-workspace web search:
+`websearch` (no API key), the SearXNG pod member, or none.
+
+![Toolchain set chips and the Advanced toolchain multi-select](docs/screenshots/new-workspace-advanced.png)
+
+![Modes, Dictation, and Search rows](docs/screenshots/new-workspace-modes-search.png)
+
+While the selection's set image is missing, an **Image build** row
 offers **Build now** / **Build later** (default: Build now) with the
 honest cost line — how many toolchains need building, never time
 estimates. The create summary confirm shows the full plan before
 anything runs.
 
+![Create summary confirm](docs/screenshots/new-workspace-confirm.png)
+
 First-run setup runs automatically in the background (CBM configuration, then —
 for `code` workspaces — interactive skills setup in a host terminal window;
-`chat` and `pkm` workspaces skip the skills stage — the window opens
-automatically when the skills stage arrives; on a headless/SSH machine the
-browser shows the exact copyable command instead). On failure the screen offers
-`Retry` and `Cancel setup` (plus `Change URL` when a clone failed); a retry
-repeats only the incomplete step, and cancelling preserves partial progress.
+the window opens automatically when the skills stage arrives, `chat` and `pkm`
+workspaces skip the stage; on a headless/SSH machine the browser shows the
+exact copyable command instead). On failure the workspace card offers
+**Run setup** — a retry repeats only the incomplete step — and, while a setup
+session is pending, **Cancel setup**; cancelling preserves partial progress.
 **OpenCode must be exited via `/exit`.**
+
+![First-run skills setup opens in its own host terminal window](docs/screenshots/opencode-skills-setup.png)
+
+![Skills setup asks for the issue tracker](docs/screenshots/opencode-skills-setup-issue-tracker.png)
+
+![Skills setup asks AGENTS.md vs CLAUDE.md](docs/screenshots/opencode-skills-setup-agents-md.png)
 
 ### Open Workspace
 
-Opening a workspace whose container is already running enters it directly:
-`opencode`/`console` open a host terminal window (Linux probe list with an
-`OC_SANDBOX_TERMINAL` override; Windows Terminal via `cmd.exe` interop on WSL),
-`web` via a one-time pair link (the fresh link opens in a new tab within the
-click; a plain-URL fallback appears when pairing fails). Each
-workspace card has start buttons **Console / OpenCode / Web** (start + access in
-one click) and shows the last active date (relative: `Today`, `Yesterday`,
-`n d ago`, else the date) instead of the workspace path. If a running container has no published web port, it is replaced
-by a verified `--start_web` restart (auto-adopt). A headless/SSH machine gets
-the exact copyable command in the browser instead, with the session pending
-until it completes in your own terminal or is cancelled.
+Each workspace card carries the start buttons **Console / OpenCode / Web** —
+start + access in one click (Console and OpenCode are Advanced-display
+buttons; Standard shows Web). Opening a workspace whose container is already
+running enters it directly: `opencode`/`console` open a host terminal window
+(Linux probe list with an `OC_SANDBOX_TERMINAL` override; Windows Terminal via
+`cmd.exe` interop on WSL), `web` opens the OpenCode web UI — the background
+service runs on port 4096, published on `127.0.0.1`; **Web** announces a fresh
+one-time sign-in link (via `opencode pair`) that opens in a new tab within
+the click, with a plain-URL fallback when pairing fails.
+
+![Workspace → Open: favorite and registered cards with start buttons](docs/screenshots/workspaces-open.png)
+
+![A card queued behind a running op](docs/screenshots/workspaces-open-starting.png)
+
+![OpenCode web UI in the browser](docs/screenshots/opencode-webui.png)
+
+Cards show the last active date relative — `never used`, `just now`,
+`n min ago`, `nh ago`, `nd ago`, older as `on YYYY-MM-DD` — instead of the
+workspace path. If a running container has no published web port, it is
+replaced by a verified `--start_web` restart (auto-adopt). A headless/SSH
+machine gets the exact copyable command in the browser instead, with the
+session pending until it completes in your own terminal.
 
 ### Workspace settings
 
 **Settings → Workspace Settings** re-edits the full stored set
-(toolchains, modes incl. HIL, start option, VCS, AI provider, proxy toggle) for any
+(toolchains, modes incl. HIL, VCS, AI provider, proxy toggle) for any
 registered workspace — including running containers — with the Standard/Advanced
-matrix so every stored option stays visible and editable in either mode.
+matrix: advanced-only rows (toolchain multi-select, modes, proxy, search)
+hide in Standard; the dictation switch stays visible in both.
 Changes are persisted to `sandbox_config.json` and apply on next container
 start, never live. Replacements of a running container (toolchain-mismatch
 switch, re-adopt) ask an extra confirm first — an agent mid-task is never
 killed silently.
+
+![Full Workspace Settings page](docs/screenshots/settings-workspace.png)
 
 ### VCS login (re-login)
 
@@ -223,6 +273,8 @@ completion runs an image GC pass that reclaims the toolchain images nothing
 derives from the current recipes anymore (containers keep theirs pinned), and
 the log pane carries the "reclaimed ~X GB" summary line.
 
+![Update card with prerelease available](docs/screenshots/settings-update.png)
+
 **Prerelease updates** (ADR-0046): while the latest GitHub prerelease (a
 release cut with the `--pre-release` flag — e.g. an rc) is strictly
 newer than the latest regular release, the Update card lists it
@@ -261,6 +313,10 @@ and a **Legacy** group for old pre-toolchain-sets images (delete-only, never
 auto-deleted). Build all rides `build-images.sh --all`; per-row builds ride
 `--base` / `--tc <id>`.
 
+![Built set images with sizes and in-use/unused markers](docs/screenshots/settings-images-built-sets.png)
+
+![Building a toolchain set image](docs/screenshots/new-workspace-building-toolchains.png)
+
 The per-row **Edit recipe** editor (Advanced display) opens on the tool table:
 the recipe's pinned tools, each with its name, an editable version field and a
 **Search latest** button (an advisory lookup against the tool's registry —
@@ -270,6 +326,8 @@ save (recipe edits re-address the image hash as always). apt tools show as one
 suite-pinned line — their pin is the suite, not a version. The raw file editor
 (the recipe textarea with **Save** / **Reset from shipped**) hides behind an
 **Edit raw file** button beneath the table.
+
+![Recipe editor: per-tool pins with editable versions and Search latest](docs/screenshots/settings-images-recipe-pins.png)
 
 **Custom toolchains:** add a recipe file to `toolchains/custom/` on your
 install (grammar and pin rules in `docs/porting-dockerfile-custom.md`); it
@@ -368,7 +426,11 @@ editable review dialog:
   typing a prompt there); on any other route the transcript is discarded with
   a warning toast.
 
+![Dictation transcript review overlay](docs/screenshots/opencode-dictation-review.png)
+
 The command is also reachable as **`/dictate`** from the palette/slash UI.
+
+![OpenCode slash-command palette](docs/screenshots/opencode-command-palette.png)
 
 **Keybind note:** `ctrl+alt+s` is verified free against the shipped
 opencode keybind defaults and decodes on terminals that do not report
@@ -397,6 +459,8 @@ browser microphone and copy the transcript into the web composer. Chrome and
 Firefox record webm/opus, Safari falls back to mp4/AAC; recordings stay
 in-memory. The sidecar is reachable only from your own machine (loopback
 publish).
+
+![Workspace card with the dictation-sidecar mic icon](docs/screenshots/workspaces-open-dictation.png)
 
 Workspace cards on that screen also carry a star icon: clicking it favorites
 the workspace, moving its card into the **Favorite workspaces** section at the

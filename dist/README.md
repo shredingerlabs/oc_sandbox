@@ -27,6 +27,9 @@ dist/
 │   ├── Dockerfile                  <- Separate Squid proxy image
 │   ├── squid.conf
 │   └── allowlist.txt
+├── searxng/
+│   ├── Dockerfile                  <- Separate SearXNG image (per-workspace pod member)
+│   └── settings.yml
 ├── stt/
 │   ├── Dockerfile                  <- Separate STT image (whisper.cpp v1.9.5, baked ggml-small model)
 │   ├── entrypoint.sh               <- Starts the whisper server (port 8090, --language from STT_LANG)
@@ -62,58 +65,63 @@ dist/
 The WebUI stores each registered workspace's canonical root and a short SHA-256
 container identity in `~/.config/oc-sandbox/workspaces.json`. This keeps workspace
 names unique while allowing workspaces with identical directory basenames.
+Workspace cards can be favorited (the card's star icon) — favorites group into
+their own section at the top of Workspace → Open; the flag is purely
+organizational.
 
-During workspace setup, the WebUI can configure no VCS, GitHub, public GitLab,
-self-hosted GitLab, or another VCS host. For cloned workspaces whose repo URL
-points at `github.com` or `gitlab.com` (https, SSH, or scp-like form), the VCS
-host is derived automatically without prompting; other hosts show the manual
-chooser. Tokens use hidden inputs and remain in workspace-local `gh-cli/hosts.yml`,
-`glab-cli/config.yml` (hosts block; glab ignores a separate `hosts.yml`), or
-`.git_local/vcs/hosts.yml`. The AI provider (provider-neutral, OpenAI-compatible
-endpoint of your choice) stores its token in `.opencode_data/credentials/<id>`
-under a slugified provider id; the v2-shaped `providers.<id>` section in
-`opencode.json` references it via OpenCode's `{file:...}` substitution.
-Existing credentials are kept unless `Replace` is explicitly selected.
-Non-empty workspace-local Git `user.name` and `user.email` are requested for every
-non-`none` VCS choice. A failed start offers `Retry`, `Go back`, or `Cancel`; retry
-reopens the settings with current values.
+During workspace setup, the WebUI collects the VCS credentials and the AI
+provider as catalog picks: both selects read the reusable catalogs
+(Settings → VCS Tracker / AI-Provider). Supported tracker kinds are GitHub,
+gitlab.com, and own GitLab instances — other hosts are unsupported (pick
+`none` and configure git inside the workspace). Tokens use hidden inputs and
+remain in workspace-local `gh-cli/hosts.yml`, `glab-cli/config.yml` (hosts
+block; glab ignores a separate `hosts.yml`), or `.git_local/vcs/hosts.yml`;
+the git identity rides with the picked tracker entry. The AI provider
+(provider-neutral, OpenAI-compatible endpoint of your choice) stores its
+token in `.opencode_data/credentials/<id>` under a slugified provider id; the
+v2-shaped `providers.<id>` section in `opencode.json` references it via
+OpenCode's `{file:...}` substitution. A custom provider (name, endpoint,
+token) is managed in Settings → AI-Provider; replacing existing credentials
+is a Workspace Settings flow.
 
-Workspace setup also selects a start option: `console` (shell), `opencode`
-(OpenCode TUI), or `web` (OpenCode web surface). Every detached start runs
+There is no start-option choice (ADR-0033): the cards own the access variants.
+Every detached start runs
 the OpenCode background service (v2) permanently on port 4096, published on
 `127.0.0.1` (port scan 4096-4196, except `--offline`); **Web access** opens a
 fresh one-time sign-in link (`opencode pair`) in a new tab within the click —
 a plain-URL fallback appears when pairing fails.
 
-When a workspace is opened while its container is already running, the chosen
+The workspace cards carry the start buttons **Console / OpenCode / Web**
+(Console and OpenCode are Advanced-display buttons; Standard shows Web) —
+start + access in one click. When a workspace is opened while its container
+is already running, the chosen
 variant is entered directly: `opencode`/`console` open a host terminal window
 (`podman exec` inside; on a headless/SSH machine the browser shows the exact
-copyable command instead); `web` opens a fresh sign-in link — and when the container runs without a published
-web port, it is replaced by a verified restart with `--start_web` (auto-adopt).
-A console session is
+copyable command instead). A console session is
 an independent bash shell attached
-via `podman exec` and does not change the configured start option.
+via `podman exec`. When the container runs without a published
+web port, it is replaced by a verified restart with `--start_web` (auto-adopt).
 
 If the workspace's set image is missing, the start flow offers `Build now`,
 `Build later`, or `Go back` (Build now rides `build-images.sh` — the missing
-components build first, then the assembly). New workspaces run setup in a
-detached container and then attach to the selected console or OpenCode session
-(with the `web` start option, the web surface URL is opened instead).
+components build first, then the assembly). New workspaces run first-run setup
+in a detached container; access then rides the workspace card's start buttons.
 
-First-run setup for workspaces created from a repo URL probes reachability with
-`git ls-remote` inside the container and then performs a full clone (no
-`--depth`, no submodule/LFS recursion) into the mounted `workspace/` directory
-before CBM and skills setup. A probe or clone failure shows the context and
-offers `Retry` (same URL, after cleaning partial clone state), `Change URL`
-(re-prompts and stores the new URL), or `Cancel setup` (partial progress is
-preserved); empty-source workspaces skip this stage. First-run setup records clone, CBM, and skills progress separately. CBM
+First-run setup for workspaces created from a repo URL performs a full clone
+(no `--depth`, no submodule/LFS recursion) inside the container into the
+mounted `workspace/` directory before CBM and skills setup. A clone failure
+shows the context; the workspace card then offers `Run setup` (a retry cleans
+partial clone state and repeats only the incomplete stage) — while a setup
+session is pending, `Cancel setup` preserves partial progress; empty-source
+workspaces skip this stage. First-run setup records clone, CBM, and skills
+progress separately. CBM
 runs without a terminal; the skills stage (code workspaces only — `chat` and
 `pkm` workspaces skip it and their setup completes after CBM) opens a host
 terminal window automatically (through an attached
 `podman exec -it`, so its interactive input and output stay connected to the
 user — on a headless/SSH machine the browser shows the exact copyable command
 instead). A stage is marked complete only after success, and a failure keeps the
-workspace registered and offers `Retry` or `Cancel setup`; retries only
+workspace registered with the `Run setup` row; retries only
 repeat the incomplete setup stage. "Retry setup" from the workspace settings also
 finishes a partial clone attempt. SIGINT and SIGTERM clean up and exit safely.
 
@@ -160,8 +168,18 @@ ROS 2, LaTeX, …) to their member ids; the wizard's bundle chips and the
 recipes are rewritten wholesale (that is how pins bump), and every image
 re-addresses at its next build.
 
+The Images screen's per-row **Edit recipe** editor (Advanced display) opens on
+the recipe's tools table: every version-pinned tool with its name, an editable
+version field and an advisory **Search latest** lookup (strictly
+user-triggered, never applied automatically; offline shows "lookup failed" per
+tool). **Apply** splices the new version into the exact pin through the same
+save pipeline as a manual save; apt tools show as one suite-pinned line (no
+field, no lookup). The raw file editor (the recipe textarea with **Save** /
+**Reset from shipped**) hides behind an **Edit raw file** button beneath the
+table.
+
 Own toolchains: add a recipe file to `toolchains/custom/` (grammar and pin
-rules in `docs/porting-dockerfile-custom.md`) — it appears automatically in
+rules in [docs/porting-dockerfile-custom.md](https://github.com/shredingerlabs/oc_sandbox/blob/main/docs/porting-dockerfile-custom.md)) — it appears automatically in
 the WebUI's toolchain multi-select, in `build-images.sh --tc <id>`, and in
 `start.sh --toolchains <ids>`. The directory is never overwritten on updates.
 
@@ -205,6 +223,14 @@ edits are preserved (unless you explicitly decline). `toolchains/custom/` +
 touched. The script never uses `sudo` automatically. **Restart `oc-sandbox`
 after an update** — between install and restart the old binary may refuse
 against the new toolchains world.
+
+**Prerelease channel:** when the latest GitHub prerelease (a release cut with
+the `--pre-release` flag — e.g. an rc) is strictly newer than the latest
+regular release, the WebUI's Update card lists it behind a red warning
+confirm ("Update to prerelease" — prereleases may be unstable). From a
+prerelease install, the regular Update is the exit hatch: it offers the
+latest regular release whenever the versions differ, up or down. The CLI
+equivalent of the prerelease path is `install.sh --version <tag>`.
 
 **Symlink and desktop shortcut are the default:** the installation creates the
 symlink `oc-sandbox` → `bin/oc-sandbox` (the Go binary, single entry point) and
@@ -269,9 +295,17 @@ ADR-0032). Via the WebUI (sidebar: **Workspace → Open**, **Workspace → New**
 **Settings** with Workspace Settings, Proxy, VCS Tracker, AI-Provider,
 Import Workspace, Export / Restore Config, Images, Containers, Update,
 Uninstall) all further steps run: building the toolchain images, creating the
-workspace root, collecting VCS/tokens hidden, choosing the start option
-(`console`, `opencode` or `web`) and starting the sandbox. Running containers
+workspace root, collecting VCS/tokens hidden, picking toolchain set and
+provider from the catalogs, and starting the sandbox. Running containers
 are reused via `podman exec` instead of being restarted.
+
+Dictation (optional, per workspace, off by default): a dictation-enabled
+workspace runs its own `oc-stt` pod member — a local whisper.cpp server with
+the model baked into the image; audio never leaves the machine. In the
+OpenCode TUI `ctrl+alt+s` records and opens an editable review dialog
+(nothing is sent without an explicit confirm); for web sessions the member
+serves a small sidecar page on its published loopback port (default
+`http://127.0.0.1:8091`).
 
 ## Direct script usage (legacy)
 
@@ -321,6 +355,8 @@ later from `<url>`.
 - `--offline` – Completely offline (no network)
 - `--hil_mode` – HIL tests with USB devices (oscilloscope, MCU)
 - `--cbm_ui` – CBM knowledge-graph UI (port 9749)
+- `--use_stt` – Per-workspace dictation member (local whisper.cpp server,
+  ~≤1.5 GB RAM; off by default; silently excluded under `--offline`)
 - `--start_opencode` – Start OpenCode right after the container starts
 - `--start_web` – Start the OpenCode web surface in the foreground (v2 background
   service on container port 4096, published on 127.0.0.1, port scan 4096-4196; without
@@ -371,7 +407,7 @@ opencode
 
 ## Documentation
 
-- **Full guide**: see README.md in the repository root
+- **Full guide**: the README at <https://github.com/shredingerlabs/oc_sandbox#readme>
 - **Templates**: `templates/` holds the git, SSH, OpenCode config templates
 
 ## License & origin

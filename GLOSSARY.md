@@ -42,7 +42,7 @@ Global workspace registry stored in `$HOME/.config/oc-sandbox/` with workspace m
 _Avoid_: projects.json (the pre-rename filename), project registry.
 
 **first-run setup**:
-Automated container initialization including in-container probe (`git ls-remote`) and full clone for cloned workspaces, then CBM configuration and — for `code` workspaces — skills setup, tracked via `setup_clone_complete`, `setup_cbm_complete`, and `setup_skills_complete` flags in sandbox_config.json, offering granular recovery for partial failures including Retry / Change URL / Exit for clone issues. `chat` and `pkm` workspaces skip the skills setup entirely: their setup completes after CBM with `setup_skills_complete` legitimately still false (ADR 0041).
+Automated container initialization including in-container full clone for cloned workspaces, then CBM configuration and — for `code` workspaces — skills setup, tracked via `setup_clone_complete`, `setup_cbm_complete`, and `setup_skills_complete` flags in sandbox_config.json, offering granular recovery for partial failures (the machine's Retry / Change URL / Exit; the WebUI renders them as the card's Run setup row and, while a session is pending, Cancel setup). `chat` and `pkm` workspaces skip the skills setup entirely: their setup completes after CBM with `setup_skills_complete` legitimately still false (ADR 0041).
 
 **setup-complete marker**:
 Boolean flag in sandbox_config.json tracking whether first-run setup has been completed for a workspace — the sole completion authority, whatever the kind: on `chat`/`pkm` workspaces it flips after CBM without the skills setup (ADR 0041), so `setup_skills_complete` may read false on a setup-complete workspace.
@@ -364,11 +364,11 @@ The WebUI's Standard/Advanced presentation switch: a segmented control in the he
 _Avoid_: theme (dark/bright colors are a separate toggle), fixed mode (nothing is fixed; rows are preset and hidden).
 
 **change workspace settings**:
-WebUI flow (Settings → Workspace Settings) re-editing the full stored settings set (bundle row and toolchain multi-select, modes, start option, VCS, AI provider, proxy toggle) for any registered workspace, including running containers and workspaces with incomplete first-run setup. Changes are persisted to sandbox_config.json immediately and take effect on next container start; no live-apply.
+WebUI flow (Settings → Workspace Settings) re-editing the full stored settings set (bundle row and toolchain multi-select, modes, VCS, AI provider, proxy toggle) for any registered workspace, including running containers and workspaces with incomplete first-run setup. Changes are persisted to sandbox_config.json immediately and take effect on next container start; no live-apply.
 _Avoid_: project settings (the pre-rename label), edit settings, live settings.
 
 **revisit sequence**:
-The shared prefilled settings chain (bundle and toolchain selection → modes → start option → VCS → AI provider, plus proxy) used by both the change-workspace-settings flow and the failure-recovery retry path; one implementation, reachable from either entry point.
+The shared prefilled settings chain (bundle and toolchain selection → modes → VCS → AI provider, plus proxy) used by both the change-workspace-settings flow and the failure-recovery retry path; one implementation, reachable from either entry point.
 _Avoid_: settings redo, reconfigure loop.
 
 **embedded log pane**:
@@ -383,7 +383,7 @@ Shared centered modal (shell package) shown over the dimmed card to confirm a tr
 _Avoid_: yes/no dialog (Create Workspace uses Confirm/Back), exit prompt (reserved for guarded exit).
 
 **card start buttons**:
-The Open Workspace card's third content row (Console / OpenCode / Web) that chains start + access in one gesture: clicking a button on the selected card (or Enter, or double-click) starts a stopped container, waits for verified success, and lands in the chosen variant — no separate access prompt. On a running container the chosen variant is entered directly (Web announces a fresh pair link, never a browser). Buttons on unselected cards merely select the card. Left/right on the card grid cycles the preselection; the settings pane's Start option row still changes the configured start option.
+The Open Workspace card's third content row (Web / OpenCode / Console; OpenCode and Console are Advanced-display — Standard shows Web) that chains start + access in one gesture: clicking a button on the selected card (or Enter, or double-click) starts a stopped container, waits for verified success, and lands in the chosen variant — no separate access prompt. On a running container the chosen variant is entered directly (Web announces a fresh pair link, never a browser). Buttons on unselected cards merely select the card. Left/right on the card grid cycles the preselection; the start-option row is retired (ADR-0033) — the card buttons own the variant.
 _Avoid_: access prompt (removed from the card flow), per-card start menu.
 
 **card icon grid**:
@@ -391,8 +391,8 @@ The Open Workspace card's fixed 3×2 button grid anchoring the card's top-right 
 _Avoid_: icon cluster (the pre-grid one-row toprow layout), flow wrap (slots are placed explicitly, not wrapped).
 
 **card last-used row**:
-The Open Workspace card's second content row: the registry's last_used stamp rendered as a relative date — `Today 13:04` (same local day), `Yesterday`, `n d ago` (up to six days), else the absolute local date. A workspace never stamped (legacy registry) keeps rendering its path instead of a blank row.
-_Avoid_: path row (superseded on stamped workspaces), last open date.
+The Open Workspace card's second content row: the registry's last_used stamp rendered as a relative date — `never used` (no stamp), `a while ago` (unparseable stamp), `just now` (under a minute), `n min ago`, `nh ago` (under a day), `nd ago` (up to six days), else `on YYYY-MM-DD`; never a raw timestamp.
+_Avoid_: path row (superseded), last open date, Today/Yesterday bucketing (the renderer has no same-day/next-day cases).
 
 **muted card frame**:
 Frame treatment of unselected cards in the card grids: the rounded border renders in the unfocused border color instead of the accent (workspace cards via `shell.CardMuted`). Content is untouched; only the frame is muted.
@@ -435,7 +435,7 @@ _Avoid_: GPU TUI, full TUI (deleted).
 _Removed with the full-TUI deletion (#163):_ the BubbleTea TUI's too-small overlay guard (80×24) and the startup grow request went with it; the launcher face is a tiny altscreen view with no layout minimum.
 
 **start variant**:
-The access a single open-workspace start resolves to: one of console, OpenCode TUI, or Web. The configured start option preselects the variant (configure it in the Settings pane); an explicit card start button or a keyboard preselection can pick a differing variant for just that start (e.g. Web on a console-configured workspace launches the container with --start_web) without touching the saved settings. Double-click always starts with the configured start option; Enter starts with the visually preselected one. Web picked while a container runs without a published 4096 port adopts web: the running container is replaced with a verified --start_web relaunch (verified stop → start, one attempt per access chain) — a console container can never switch to web live.
+The access a single open-workspace start resolves to: one of console, OpenCode TUI, or Web. The stored start option (reads as web since the radio row retired, ADR-0033 — the card buttons own the variant) preselects it; an explicit card start button or a keyboard preselection can pick a differing variant for just that start (e.g. Web on a console-configured workspace launches the container with --start_web) without touching the saved settings. Double-click always starts with the configured start option; Enter starts with the visually preselected one. Web picked while a container runs without a published 4096 port adopts web: the running container is replaced with a verified --start_web relaunch (verified stop → start, one attempt per access chain) — a console container can never switch to web live.
 _Avoid_: access mode, session kind, per-start override.
 
 **minimal TUI launcher**:

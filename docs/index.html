@@ -60,6 +60,13 @@
     page-break-inside: avoid;
   }
   pre code { background: none; padding: 0; font-size: .85em; }
+  img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin: .6rem 0;
+  }
   .warn {
     background: var(--warn-bg);
     border-left: 5px solid var(--warn-border);
@@ -120,7 +127,7 @@
     body { font-size: 11pt; max-width: none; padding: 0; }
     .screen-only { display: none; }
     h2 { page-break-after: avoid; }
-    pre, table, .warn, .info { page-break-inside: avoid; }
+    pre, table, .warn, .info, img { page-break-inside: avoid; }
     pre { white-space: pre-wrap; overflow-x: visible; }
     a { color: inherit; text-decoration: none; }
     footer { position: fixed; bottom: 0; }
@@ -145,8 +152,8 @@ du können.</p>
     <li><a href="#installation-wsl">Installation unter Windows 11 (WSL)</a></li>
     <li><a href="#voraussetzungen-linux">Voraussetzungen (Linux)</a></li>
     <li><a href="#installation-linux">Installation unter Linux</a></li>
-    <li><a href="#first-setup">First Setup: erster Build, erstes Projekt, erste Session</a></li>
-    <li><a href="#pfadmodell">Wie Projektordner und Container zusammenhängen</a></li>
+    <li><a href="#first-setup">First Setup: erster Build, erster Workspace, erste Session</a></li>
+    <li><a href="#pfadmodell">Wie Workspace-Ordner und Container zusammenhängen</a></li>
     <li><a href="#nutzung">Nutzung: starten mit Symlink, Shortcut und WebUI</a></li>
     <li><a href="#tipps">Tipps für den Alltag</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -155,44 +162,45 @@ du können.</p>
 
 <h2 id="was-ist-oc-sandbox">1. Was ist oc-sandbox?</h2>
 
-<p>oc-sandbox stellt dir pro Projekt einen <strong>Podman-Container</strong> bereit –
-eine abgeschlossene, gehärtete Linux-Umgebung, in der dein Projektcode liegt
+<p>oc-sandbox stellt dir pro Workspace einen <strong>Podman-Container</strong> bereit –
+eine abgeschlossene, gehärtete Linux-Umgebung, in der dein Code liegt
 und in der OpenCode (Terminal- und Weboberfläche) läuft. Deine Zentrale ist die
-<strong>WebUI</strong> (Browser-Oberfläche des Binarys <code>oc-sandbox</code>, served auf
-Terminal): Sie führt durch Container-Bau,
-Projekt-Einrichtung und Start.</p>
+<strong>WebUI</strong> (Browser-Oberfläche, die das Binary <code>oc-sandbox</code>
+serviert – dazu eine minimale Launcher-Ansicht im Terminal): Sie führt durch
+Image-Bau, Workspace-Einrichtung und Start.</p>
 
-<p>Es gibt verschiedene <strong>Editionen</strong>, je nach Bedarf. Die
-Editionen werden automatisch aus den <code>FROM ... AS
-opencode-sandbox-&lt;name&gt;</code>-Stages in <code>Dockerfile</code> und
-<code>Dockerfile.custom</code> entdeckt (ADR 0019) – es gibt keine feste
-Whitelist:</p>
+<p>Jedes Workspace-Image wird aus einem <strong>Toolchain-Set</strong>
+zusammengesetzt: Auf dem festen Base-Image (Ubuntu 24.04, Python, git/gh/glab,
+OpenCode + CBM-MCP, node) kommen die gewählten Toolchain-Komponenten – jede ein
+gepinntes Rezept – content-addressed zusammen. Vorgefertigte
+<strong>Bundles</strong> in <code>manifest.json</code> fassen typische
+Kombinationen zusammen (Voreinstellung: <code>swdev</code>):</p>
 
 <table>
-  <tr><th>Edition</th><th>Inhalt</th><th>Für wen?</th></tr>
-  <tr><td><code>base</code></td><td>Python + Systempakete</td><td>reine Python-/CLI-Arbeit</td></tr>
-  <tr><td><code>web</code></td><td>base + Node/TypeScript/Playwright</td><td>Web-/TS-Projekte</td></tr>
-  <tr><td><code>embedded</code></td><td>base + ARM-Toolchains/Arduino/MicroPython/Picoscope</td><td>Mikrocontroller, HIL-Tests</td></tr>
-  <tr><td><code>swdev</code></td><td>base + C/C++ (clang/gdb), Java (OpenJDK/Maven), Rust (rustup), Go, Test-Frameworks (GoogleTest/Catch2)</td><td>klassische Software-Entwicklung</td></tr>
-  <tr><td><code>matlab</code></td><td>base + GNU Octave + Python Scientific-Stack (numpy/scipy/matplotlib/pandas) – lizenzfrei</td><td>Numerik / Skripte</td></tr>
-  <tr><td><code>ros2</code></td><td>base + ROS 2 Jazzy (ros-base, RViz2, CycloneDDS, colcon/rosdep/vcstool)</td><td>Robotik</td></tr>
-  <tr><td><code>writing</code></td><td>base + LibreOffice + pandoc + Fonts (odt/odp, docx/pptx, PDF-Export)</td><td>Dokumente / Schreiben</td></tr>
-  <tr><td><code>latex</code></td><td>base + latexmk + ausgedehnte TeX-Live-Collections, biber/chktex/latexdiff, Ghostscript, pandoc</td><td>LaTeX-Dokumente</td></tr>
-  <tr><td><code>pkm</code></td><td>nur base (PKM-Wiki-Templates werden bei der Projekterstellung eingesät)</td><td>Personal Knowledge Wiki-Projekte</td></tr>
+  <tr><th>Bundle</th><th>Inhalt</th><th>Für wen?</th></tr>
+  <tr><td><code>swdev</code></td><td>C/C++ (clang/gdb), Java (OpenJDK/Maven), Rust (rustup), Go, Test-Frameworks (GoogleTest/Catch2)</td><td>klassische Software-Entwicklung (Voreinstellung)</td></tr>
+  <tr><td><code>web</code></td><td>Node/TypeScript/Playwright</td><td>Web-/TS-Projekte</td></tr>
+  <tr><td><code>embedded</code></td><td>ARM-Toolchains/Arduino/MicroPython/Picoscope (+ Go)</td><td>Mikrocontroller, HIL-Tests</td></tr>
+  <tr><td><code>matlab</code></td><td>GNU Octave + Python Scientific-Stack (numpy/scipy/matplotlib/pandas) – lizenzfrei</td><td>Numerik / Skripte</td></tr>
+  <tr><td><code>ros2</code></td><td>ROS 2 Jazzy (ros-base, RViz2, CycloneDDS, colcon/rosdep/vcstool)</td><td>Robotik</td></tr>
+  <tr><td><code>writing</code></td><td>LibreOffice + pandoc + Fonts (odt/odp, docx/pptx, PDF-Export)</td><td>Dokumente / Schreiben</td></tr>
+  <tr><td><code>latex</code></td><td>latexmk + ausgedehnte TeX-Live-Collections, biber/chktex/latexdiff, Ghostscript, pandoc</td><td>LaTeX-Dokumente</td></tr>
+  <tr><td><code>chat</code></td><td>nur Base (Chat-Agent ohne Coding-Toolchains)</td><td>plain AI-Chat</td></tr>
+  <tr><td><code>pkm</code></td><td>nur Base (PKM-Wiki-Templates werden bei der Workspace-Erstellung eingesät)</td><td>Personal Knowledge Wiki-Workspaces</td></tr>
 </table>
 
-<p><strong>Eigene Editionen (Custom Editions):</strong> Über die Vorlage
-<code>Dockerfile.custom</code> im Installationsordner (<code>~/.oc-sandbox/</code>)
-legst du eigene Editionen an – jede ist ein eigener Build-Abschnitt (Stage) mit
-einem <code>FROM opencode-sandbox-base AS opencode-sandbox-&lt;name&gt;</code>-Header,
-der auf <code>USER dev</code> und <code>ENTRYPOINT ["/bin/bash","-l"]</code>
-endet. Neue Editionen tauchen danach automatisch in Build, Start und WebUI auf.
-Diese Datei bleibt bei Updates unangetastet.</p>
+<p><strong>Eigene Toolchains:</strong> Eine Rezeptdatei in
+<code>toolchains/custom/</code> des Installationsordners (<code>~/.oc-sandbox/</code>)
+genügt – sie erscheint automatisch in der Toolchain-Auswahl der WebUI und im
+Images-Screen und bleibt bei Updates unangetastet (Grammatik und Pin-Regeln:
+<a href="porting-dockerfile-custom.md">Porting-Leitfaden</a>). Alles ist
+gepinnt – schwebende Versionsangaben lehnt der Rezept-Lint ab.</p>
 
-<p>Editionen mit gleichen/ähnlichen Werkzeugen unterscheiden sich nur im Umfang
-der vorinstallierten Pakete – wähle die schmalste Edition, die dein Projekt
-abdeckt. Gibt es deine Wunsch-Kombination nicht, definierst du sie dir einfach
-selbst als Custom Edition (siehe oben).</p>
+<p>Ein Bundle vorwählt nur – im Wizard wählst du im Toolchain-Set einfach
+einzelne Toolchains statt eines Bundles (Advanced), der Chip liest dann
+<strong>Custom</strong>. Wähle das schmalste Set, das dein Projekt abdeckt –
+jede Komponente kostet Build-Zeit, bereits gebaute Komponenten werden
+content-addressed wiederverwendet.</p>
 
 <h2 id="installation-wsl">2. Installation unter Windows 11 (WSL)</h2>
 
@@ -246,7 +254,7 @@ wiederholen.</p>
 <p>Im Ubuntu-Terminal:</p>
 
 <pre><code>sudo apt-get update
-sudo apt-get install -y git curl podman passt fuse-overlayfs jq
+sudo apt-get install -y git curl podman passt fuse-overlayfs jq slirp4netns
 </code></pre>
 
 <p>Rootless-Podman prüfen – es muss <code>true</code> liefern:</p>
@@ -263,12 +271,12 @@ Windows-Startmenü – er startet oc-sandbox direkt.</p>
 
 <h2 id="voraussetzungen-linux">3. Voraussetzungen (Linux)</h2>
 
-<p>Auf <strong>Ubuntu 22.04/24.04 bzw. Debian</strong>. (Nutzer:innen von WSL
+<p>Auf <strong>Ubuntu 24.04 bzw. Debian</strong> (ähnliche Distros meist ebenfalls). (Nutzer:innen von WSL
 haben diesen Schritt bereits in Abschnitt 2.3 erledigt und überspringen
 direkt zu Abschnitt 4.)</p>
 
 <pre><code>sudo apt-get update
-sudo apt-get install -y git curl podman passt fuse-overlayfs jq
+sudo apt-get install -y git curl podman passt fuse-overlayfs jq slirp4netns
 </code></pre>
 
 <p>Rootless-Podman prüfen – es muss <code>true</code> liefern:</p>
@@ -319,14 +327,14 @@ wird ans Skript durchgereicht. Bedeutung der Flags:</p>
 <code>oc-sandbox</code> und benutzt
 <strong>nie automatisch sudo</strong>.</p>
 
-<h2 id="first-setup">5. First Setup: erster Build, erstes Projekt, erste Session</h2>
+<h2 id="first-setup">5. First Setup: erster Build, erster Workspace, erste Session</h2>
 
 <p>oc-sandbox starten (entweder durch den Menü-Shortcut oder im Terminal):</p>
 
 <pre><code>oc-sandbox
 </code></pre>
 
-<h3>5.1 Container bauen – <strong>und jetzt: Geduld</strong></h3>
+<h3>5.1 Images bauen – <strong>und jetzt: Geduld</strong></h3>
 
 <div class="warn">
   Der <strong>erste Container-Build dauert sehr lange</strong> (ggf. viele Minuten bis
@@ -336,14 +344,20 @@ wird ans Skript durchgereicht. Bedeutung der Flags:</p>
   einem Systemneustart ist deutlich schneller.
 </div>
 
-<p>Im Hauptmenü <strong>Container → Build Images</strong> wählen (das Skript
-entdeckt die Editionen live aus <code>Dockerfile</code>/<code>Dockerfile.custom</code>;
-jede Editionenzeile zeigt mit <code>● built</code> / <code>○ missing</code>, ob
-das Image schon existiert). Danach ist der Bau abgeschlossen – nur bei
-Versions-Updates wiederholen. Eigene Editionen aus
-<code>Dockerfile.custom</code> erscheinen hier automatisch.</p>
+<p>In der WebUI <strong>Settings → Images</strong> wählen: das Base-Image, die
+Toolchain-Komponenten und die Set-Bilder erscheinen als Zeilen – Base- und
+Komponentenzeilen zeigen mit <code>● cached</code> / <code>○ not cached</code>, ob
+ihr Image schon gebaut ist, Set-/Infra-Bilder mit <code>● built</code>.
+<strong>Build all</strong> baut alles in einem Rutsch (Base, dann fehlende
+Komponenten, dann die Set-Bilder). Danach ist der Bau abgeschlossen – nur bei
+Versions-Updates (Rezept-Updates) wiederholen. Eigene Rezepte aus
+<code>toolchains/custom/</code> erscheinen hier automatisch; alte Bilder vor dem
+Toolchain-Sets-Umbau landen in einer <strong>Legacy</strong>-Gruppe
+(nur Löschen).</p>
 
-<h3>5.2 Vorher vorbereiten: eigenes Repo anlegen (GitHub / GitLab / eigener Server)</h3>
+<img src="screenshots/settings-images.png" alt="Images-Screen: Toolchain-Zeilen mit Build-Markern">
+
+<h3>5.2 Vorher vorbereiten: eigenes Repo anlegen (GitHub / GitLab / eigenes GitLab)</h3>
 
 <p>Soll das neue Projekt von einem VCS getrackt werden, lege das Repo
 <strong>vor dem Anlegen des Projekts</strong> an und halte die Zugangsdaten
@@ -357,13 +371,15 @@ griffbereit, läuft die Projekteinrichtung in einem Rutsch durch.</p>
   <tr><th>Host</th><th>Klickpfad</th></tr>
   <tr><td>GitHub</td><td>New repository → Name wählen → <strong>Create repository</strong></td></tr>
   <tr><td>GitLab (öffentlich oder eigenes)</td><td>New project → Create blank project → <strong>Create project</strong></td></tr>
-  <tr><td>Eigener Server</td><td><code>git init --bare &lt;pfad&gt;.git</code> auf dem Server (oder bestehende Instanz nutzen)</td></tr>
 </table>
+
+<p>Andere Git-Hosts werden nicht unterstützt – wähle im Wizard
+<code>none</code> und richte git im Workspace selbst ein.</p>
 
 <p><strong>Empfohlen:</strong> lege das Repo <em>nicht leer</em> an, sondern
 erzeuge direkt einen ersten Commit (z.B. eine README). Dann kannst du im
-Wizard <strong>„Clone existing repo via URL“</strong> wählen und das Projekt
-wird automatisch geklont und getrackt – siehe Abschnitt 5.3.</p>
+Wizard <strong>„From Repo“</strong> wählen – der Workspace wird beim
+First-Run-Setup automatisch geklont und getrackt – siehe Abschnitt 5.3.</p>
 
 <h4>2. PAT erzeugen</h4>
 
@@ -371,55 +387,64 @@ wird automatisch geklont und getrackt – siehe Abschnitt 5.3.</p>
   <tr><th>Host</th><th>Klickpfad</th><th>Scopes</th></tr>
   <tr><td>GitHub</td><td>Settings → Developer settings → Personal access tokens (classic)</td><td><code>repo</code>, <code>read:org</code>, <code>workflow</code></td></tr>
   <tr><td>GitLab</td><td>Preferences → Access Tokens</td><td><code>api</code>, <code>read_repository</code>, <code>write_repository</code></td></tr>
-  <tr><td>Eigener Server</td><td>je nach Instanz (z.B. Gitea/GitLab/Self-hosted) – Token analog zu dessen Doku erzeugen</td><td>entsprechend der Instanz</td></tr>
 </table>
 
 <div class="info">
   <strong>Was ist ein Token?</strong> Ein „persönlicher Zugriffstoken“ (PAT) ist ein
   langes Passwort, das du in den Einstellungen deines Git-Hosts (GitHub/GitLab)
-  erzeugst und hier einmal einfügst. Es bleibt projekt-lokal gespeichert und
+  erzeugst und hier einmal einfügst. Es bleibt workspace-lokal gespeichert und
   wird nie angezeigt.
 </div>
 
 <div class="info">
   <strong>Leeres Repo (Alternative):</strong> Falls das Repo wirklich leer sein
-  soll, wähle im Wizard „New empty project“ und gib Host + Token an. Die
+  soll, wähle im Wizard „Blank Workspace“ und gib Host + Token an. Die
   Remote-URL fügst du danach einmalig im Container hinzu (im
-  <code>project/</code>-Ordner): <code>git remote add origin &lt;repo-url&gt;</code>.
+  <code>workspace/</code>-Ordner): <code>git remote add origin &lt;repo-url&gt;</code>.
   Spätere HTTPS-Push/Pull authentifizieren sich dann automatisch mit dem
   Wizard-Token.
 </div>
 
-<h3>5.3 Erstes Projekt anlegen (New Project)</h3>
+<h3>5.3 Ersten Workspace anlegen (Workspace → New)</h3>
 
-<p>Menüpunkt <strong>New Project</strong>. Soll das Projekt von einem VCS
-getrackt werden, sind Repo-URL und PAT laut Abschnitt 5.2 vorbereitet – der
-Wizard fragt Schritt für Schritt:</p>
+<p>Menüpunkt <strong>Workspace → New</strong>. Soll der Workspace von einem VCS
+getrackt werden, sind Tracker-Eintrag und Token laut Abschnitt 5.2 vorbereitet –
+der Wizard ist ein einziges Formular; der <strong>Standard/Advanced</strong>-Schalter
+oben blendet die Feinauswahl ein und aus. <strong>Create Workspace</strong> unten
+zeigt zuerst die Zusammenfassung („Create this workspace?“) und legt dann den
+Workspace an:</p>
+
+<img src="screenshots/new-workspace-standard.png" alt="New-Workspace-Formular, Standard-Modus">
 
 <table>
-  <tr><th>Schritt</th><th>Was gefragt wird</th><th>Antwort</th></tr>
-  <tr><td>1. Projektquelle</td><td>„New empty project“ oder „Clone existing repo via URL“ – bereits existierende Repo</td><td>VCS-tracked → „Clone existing repo via URL“ (Repo laut 5.2 vorbereitet); nur lokales Projekt ohne Tracking → „New empty project“ (VCS-Host dann <code>none</code> oder Host+Token, siehe 5.2)</td></tr>
-  <tr><td>2. Repo-URL</td><td>Git-URL zum Klonen (nur bei Clone gewählt); der Projektname wird daraus vorbelegt</td><td>HTTPS-URL, z.B. <code>https://github.com/you/repo.git</code></td></tr>
-  <tr><td>3. Projektname</td><td>Anzeigename, z.B. <code>mein-erstes-projekt</code></td><td>kurzer, klarer Name</td></tr>
-  <tr><td>4. Pfad</td><td>Wohin? Standard: <code>~/oc-sandbox/&lt;name&gt;</code></td><td>Standard lassen, oder eigener Pfad z.B. <code>~/projects/kunde-x</code></td></tr>
-  <tr><td>5. Edition</td><td>Container-Edition (alle entdeckten Editionen inkl. eigener aus <code>Dockerfile.custom</code>); solange das Image fehlt, zusätzlich die Zeile <strong>Image build</strong>: <code>Build now</code> / <code>Build later</code> (Voreinstellung: Build now)</td><td>Edition passend zum Projekt wählen (siehe Abschnitt 1); meist reicht die Voreinstellung</td></tr>
-  <tr><td>6. Agent</td><td>Projektart: <code>Code</code>, <code>Chat Agent (NO_CODE)</code>, <code>PKM</code> (bei PKM wird die Edition automatisch auf <code>pkm</code> gesetzt; nur <code>Code</code> durchläuft das Skills-Setup des First-Run)</td><td><code>Code</code> für normale Coding-Projekte</td></tr>
-  <tr><td>7. Modi</td><td>Mehrfachauswahl (z.B. Proxy/Egress, Offline, HIL, CBM-UI – live aus <code>start.sh</code> entdeckt)</td><td>meist keine Zusatz-Modi nötig (Auswahl <code>none</code>)</td></tr>
-  <tr><td>8. Start-Option</td><td><code>console</code> / <code>opencode</code> / <code>web</code></td><td><code>opencode</code> (empfohlen, siehe Tipps)</td></tr>
-  <tr><td>9. Such-Tools</td><td>Per-Projekt-Websuche: <code>none</code> / <code>websearch</code> / <code>searxng</code></td><td><code>websearch</code> (ohne API-Key) oder <code>none</code> für Offline-Projekte</td></tr>
-  <tr><td>10. VCS-Host</td><td><code>none</code>, GitHub, GitLab (öffentlich oder eigenes), eigener Host</td><td>kein Git nötig → <code>none</code>; sonst dein Host (bei Clone wird GitHub/GitLab anhand der URL oft automatisch erkannt)</td></tr>
-  <tr><td>11. Token</td><td>Persönlicher Zugriffstoken (z.B. GitHub PAT), wird <strong>verborgen</strong> abgefragt</td><td>nur bei VCS ≠ <code>none</code></td></tr>
-  <tr><td>12. Git-Identität</td><td><code>user.name</code>, <code>user.email</code></td><td>dein Name/E-Mail, nur bei VCS ≠ <code>none</code></td></tr>
-  <tr><td>13. AI-Provider</td><td><code>none</code> oder <code>Custom</code> (Anzeigename, Endpunkt (OpenAI-kompatible API), Token); bestehende Credentials werden behalten, außer <strong>Replace</strong> wird gewählt</td><td>Standard-Login beibehalten oder <code>Custom</code></td></tr>
+  <tr><th>Zeile</th><th>Was gefragt wird</th><th>Antwort</th></tr>
+  <tr><td>Workspace-Quelle</td><td>„Blank Workspace“ oder „From Repo“ – bereits existierendes Repo (Klonen passiert im Container beim First-Run-Setup)</td><td>VCS-tracked → „From Repo“ (Repo laut 5.2 vorbereitet); nur lokaler Workspace ohne Tracking → „Blank Workspace“</td></tr>
+  <tr><td>Workspace-Name</td><td>Bei From Repo aus der Repo-URL vorbelegt, editierbar; der Pfad leitet sich daraus ab (Standard-Root: <code>~/oc-sandbox</code>)</td><td>kurzer, klarer Name</td></tr>
+  <tr><td>Repo-URL</td><td>Git-URL zum Klonen (nur bei From Repo sichtbar)</td><td>HTTPS-URL, z.B. <code>https://github.com/you/repo.git</code></td></tr>
+  <tr><td>Agent</td><td>Workspace-Art: <code>Code</code>, <code>Chat Agent (NO_CODE)</code>, <code>PKM</code> (bei PKM wird das Set auf „base only“ gepinnt; nur <code>Code</code> durchläuft das Skills-Setup des First-Run)</td><td><code>Code</code> für normale Coding-Projekte</td></tr>
+  <tr><td>Toolchain set</td><td>Bundle-Chips (Voreinstellung <code>swdev</code>; chat/pkm „base only“); ein Bundle wählt die Toolchain-Mehrfachauswahl darunter vor (Advanced: alphabetische Liste mit Gecacht-Markern, „n of m selected“) – eigenes Zusammenstellen liest <strong>Custom</strong></td><td>Bundle passend zum Projekt wählen (siehe Abschnitt 1)</td></tr>
+  <tr><td>Image build</td><td>Solange das Set-Image fehlt: <code>Build now</code> / <code>Build later</code> (Voreinstellung: Build now) mit ehrlicher Kostenzeile („n von m Toolchains need building“)</td><td>meist <code>Build now</code></td></tr>
+  <tr><td>VCS credentials</td><td>Tracker aus dem Katalog (Settings → VCS Tracker) + persönlicher Zugriffstoken, <strong>verborgen</strong> abgefragt; die Git-Identität kommt mit dem Tracker-Eintrag</td><td>dein Tracker-Eintrag oder <code>none</code></td></tr>
+  <tr><td>AI provider</td><td>Provider aus dem Katalog (Settings → AI-Provider) + Token, <strong>verborgen</strong> abgefragt</td><td><code>none</code> oder dein Provider</td></tr>
+  <tr><td>Modes (Advanced)</td><td><code>use_proxy</code> / <code>offline</code> / <code>CBM-UI</code> / <code>HIL</code> (Start-Zeit-Flags)</td><td>meist keine Zusatz-Modi nötig</td></tr>
+  <tr><td>Dictation</td><td>Lokales Speech-to-Text (Standard-sichtbar, Voreinstellung aus)</td><td>aus lassen, solange nicht gebraucht</td></tr>
+  <tr><td>Search (Advanced)</td><td>Per-Workspace-Websuche: <code>none</code> / <code>websearch</code> / <code>searxng</code></td><td>Voreinstellung <code>searxng</code> (ohne API-Key); <code>none</code> für Offline-Projekte</td></tr>
 </table>
 
-<h4>Projektquelle „Clone existing repo via URL“</h4>
+<img src="screenshots/new-workspace-advanced.png" alt="New-Workspace-Formular, Advanced-Modus: Toolchain-Set, Toolchains, Image build, VCS credentials, AI provider, Modes, Dictation, Search">
 
-<p>Ist ein bestehendes Projekt schon in einem Git-Repo, gib statt „New empty
-project“ die Repo-URL an. Das Klonen passiert <strong>im Container</strong> –
-auf dem Host brauchst du kein git und keine SSH-Keys. Beim Start des Projekts
-prüft der Wizard zuerst die Erreichbarkeit (<code>git ls-remote</code>) und klont
-dann das komplette Repo in den <code>project/</code>-Ordner, bevor die normale
+<img src="screenshots/new-workspace-modes-search.png" alt="Die Zeilen Modes, Dictation und Search im Detail">
+
+<img src="screenshots/new-workspace-confirm.png" alt="Zusammenfassung: Create this workspace?">
+
+<h4>Workspace-Quelle „From Repo“</h4>
+
+<img src="screenshots/new-workspace-from-repo.png" alt="Die Quelle From Repo mit dem Repo-URL-Feld">
+
+<p>Ist ein bestehender Codebestand schon in einem Git-Repo, gib statt „Blank
+Workspace“ die Repo-URL an. Das Klonen passiert <strong>im Container</strong> –
+auf dem Host brauchst du kein git und keine SSH-Keys. Der Wizard klont das
+komplette Repo in den <code>workspace/</code>-Ordner, bevor die normale
 Einrichtung weiterläuft.</p>
 
 <ul>
@@ -428,55 +453,65 @@ Einrichtung weiterläuft.</p>
       verwendet.</li>
   <li><strong>SSH-URLs</strong> (<code>git@…</code>) funktionieren nur, wenn
       davor SSH-Keys von Hand in den Ordner <code>.ssh_local/</code> des
-      Projekts gelegt wurden – für den Einstieg HTTPS statt SSH verwenden.</li>
+      Workspaces gelegt wurden – für den Einstieg HTTPS statt SSH verwenden.</li>
   <li><strong>Submodule und LFS</strong> werden nicht automatisch geholt –
       nach dem Clone einmalig von Hand initialisieren.</li>
 </ul>
 
 <div class="warn">
-  <strong>Erste OpenCode-Session: unbedingt mit <code>/exit</code> beenden.</strong>
-  In der ersten Session richtet OpenCode die Skills ein – schließt du sie mit
-  Ctrl+C oder Ctrl+D ab, kann diese Einrichtung unvollständig bleiben. Warte,
-  bis die Session komplett durchgelaufen ist, und tippe dann <code>/exit</code>.
+  <strong>Skills-Setup: unbedingt mit <code>/exit</code> beenden.</strong>
+  Das First-Run-Setup öffnet für die Skills-Einrichtung automatisch ein eigenes
+  interaktives OpenCode-Fenster auf dem Host (dort beantwortest du u.a. die
+  Fragen zum Issue-Tracker und zu AGENTS.md vs. CLAUDE.md). Schließt du das
+  Fenster mit Ctrl+C oder Ctrl+D ab, bleibt die Einrichtung unvollständig.
+  Warte, bis es durchgelaufen ist, und tippe dann <code>/exit</code>.
 </div>
 
-<p>Die Ersteinrichtung (Klonen bei „Clone existing repo via URL“, danach
-Konfiguration des Knowledge-Graph-Indexers „CBM“ und die interaktive
-Skills-Einrichtung über eine OpenCode-Session) läuft
-<strong>automatisch</strong>. Sollte ein Schritt scheitern, bietet der Setup-Ablauf
-<code>Retry</code> und <code>Exit</code>; beim Klonen zusätzlich
-<code>Change URL</code>, um die Repo-URL zu korrigieren – ein
-<code>Retry</code> wiederholt nur den fehlgeschlagenen Teil.</p>
+<img src="screenshots/opencode-skills-setup.png" alt="Das Skills-Setup öffnet ein eigenes interaktives OpenCode-Fenster auf dem Host">
+
+<p>Die Ersteinrichtung (Klonen bei „From Repo“, danach
+Konfiguration des Knowledge-Graph-Indexers „CBM“ und – nur bei
+<code>Code</code>-Workspaces – die interaktive Skills-Einrichtung) läuft
+<strong>automatisch</strong>. Sollte ein Schritt scheitern, bietet die
+Workspace-Karte <strong>Run setup</strong> – ein Retry wiederholt nur den
+unvollständigen Schritt; solange eine Setup-Session läuft, steht zusätzlich
+<strong>Cancel setup</strong> bereit (der bisherige Fortschritt bleibt
+erhalten).</p>
 
 <h3>5.4 Erste Session mit OpenCode</h3>
 
-<p>Menüpunkt <strong>Open Project</strong> (die Karten sind nach letzter Nutzung
-sortiert und zeigen statt des Pfads das Datum der letzten Nutzung —
-heuristisch: <code>Today</code>, <code>Yesterday</code>, <code>n d ago</code>, sonst das Datum).
-Je nach gewählter Start-Option:</p>
+<p>Menüpunkt <strong>Workspace → Open</strong> (die Karten sind nach letzter
+Nutzung sortiert, Favoriten stehen oben, und statt des Pfads zeigt die Karte
+das Datum der letzten Nutzung — relativ: <code>never used</code>,
+<code>just now</code>, <code>n min ago</code>, <code>nh ago</code>,
+<code>nd ago</code>, sonst <code>on YYYY-MM-DD</code>). Jede Karte trägt die
+Start-Buttons <strong>Web / OpenCode / Console</strong> — Start + Zugriff in
+einem Klick (OpenCode und Console nur im Advanced-Modus):</p>
+
+<img src="screenshots/workspaces-open.png" alt="Workspace → Open: Karten mit Start-Buttons und Favoriten">
 
 <ul>
-  <li><code>opencode</code> – OpenCode-TUI (im Container) öffnet sich direkt</li>
-  <li><code>console</code> – interaktive Shell im Container, dort z.B.
+  <li><strong>Web</strong> – OpenCode im Browser (nächster Abschnitt)</li>
+  <li><strong>OpenCode</strong> – OpenCode-TUI in einem Host-Terminal-Fenster</li>
+  <li><strong>Console</strong> – interaktive Shell im Container, dort z.B.
       <code>opencode</code> eintippen</li>
-  <li><code>web</code> – OpenCode im Browser (nächster Abschnitt)</li>
 </ul>
 
-<h2 id="pfadmodell">6. Wie Projektordner und Container zusammenhängen</h2>
+<h2 id="pfadmodell">6. Wie Workspace-Ordner und Container zusammenhängen</h2>
 
 <p>Es gibt zwei Blickwinkel:</p>
 
 <h3>Host-Sicht (dein Linux/WSL-Dateisystem)</h3>
 
-<p>Dein Projekt liegt unter <code>~/oc-sandbox/&lt;projektname&gt;/</code> (oder dem
+<p>Dein Workspace liegt unter <code>~/oc-sandbox/&lt;workspacename&gt;/</code> (oder dem
 gewählten Pfad) und enthält Konfigurationsordner, die du im Alltag
 <strong>nicht anfassen</strong> brauchst:</p>
 
-<pre><code>~/oc-sandbox/&lt;projektname&gt;/
-  project/            ← hier liegt dein eigentlicher Code (inkl. .git!)
-  .opencode_config/    ← sandbox_config.json, projektspezifische Einstellungen
+<pre><code>~/oc-sandbox/&lt;workspacename&gt;/
+  workspace/           ← hier liegt dein eigentlicher Code (inkl. .git!)
+  .opencode_config/    ← sandbox_config.json, workspacespezifische Einstellungen
   .opencode_data/       ← OpenCode-Daten (Auth, Tokens)
-  .ssh_local/           ← SSH-Keys dieses Projekts
+  .ssh_local/           ← SSH-Keys dieses Workspaces
   .git_local/           ← Git-Identität + Credentials
   .cbm_cache/           ← Knowledge-Graph-Datenbank
   .bash_local/          ← optional: bash_profile des Containers (persistente Prompt-/Env-Anpassungen)
@@ -485,17 +520,17 @@ gewählten Pfad) und enthält Konfigurationsordner, die du im Alltag
 <h3>Container-Sicht (aus OpenCode heraus)</h3>
 
 <p>Im Container siehst du <strong>nur den Ordner
-<code>~/oc-sandbox/&lt;projektname&gt;/project</code></strong> – er ist dort nach
-<code>~/project</code> gemountet (installiert als
-<code>/home/dev/project</code>). Von Konfigurationsordnern wie
+<code>~/oc-sandbox/&lt;workspacename&gt;/workspace</code></strong> – er ist dort nach
+<code>~/workspace</code> gemountet (installiert als
+<code>/home/dev/workspace</code>). Von Konfigurationsordnern wie
 <code>.opencode_config</code> oder <code>.git_local</code> merkt der Container
 nichts – sie bleiben auf dem Host und werden als interne Verbindungen benutzt.</p>
 
 <div class="info">
-  <strong>Für die OpenCode Web-Variante:</strong> Auf dem Host ist der oberste Projektordner
+  <strong>Für die OpenCode Web-Variante:</strong> Auf dem Host ist der oberste Workspace-Ordner
   <code>~/oc-sandbox/&lt;name&gt;</code>, im Container ist es nur
-  <code>~/project</code>. Deshalb heißt die Option in der Weboberfläche auch
-  <code>~/project</code> – und du wählst sie dort in der Liste.
+  <code>~/workspace</code>. Deshalb heißt die Option in der Weboberfläche auch
+  <code>~/workspace</code> – und du wählst sie dort in der Liste.
 </div>
 
 <h2 id="nutzung">7. Nutzung: starten mit Symlink, Shortcut und WebUI</h2>
@@ -513,35 +548,41 @@ Installation standardmäßig angelegt; per <code>--no_symlinks</code> /
 <br>Alternativ direkt über den Installationspfad:
 <code>~/.oc-sandbox/bin/oc-sandbox</code>.</p>
 
+<img src="screenshots/tui-launcher.png" alt="Launcher-Ansicht: tokenisierte WebUI-URL, Open WebUI, Quit">
+
+<img src="screenshots/tui-quit-confirm.png" alt="Quit-Frage: laufende Container vor dem Beenden stoppen?">
+
 <h3>7.2 Die WebUI-Screens</h3>
 
 <table>
   <tr><th>Menüpunkt</th><th>Funktion</th></tr>
-  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Console / OpenCode / Web</strong>.</td></tr>
+  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (Favoriten oben; nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im Advanced-Modus).</td></tr>
   <tr><td><strong>Workspace → New</strong></td><td>Workspace neu anlegen (Wizard aus Abschnitt 5.3).</td></tr>
-  <tr><td><strong>Settings → Images / Containers</strong></td><td>Images bauen (<code>● built</code> / <code>○ missing</code>) und löschen (<code>● in use</code> / <code>○ unused</code>, mit Größen); Container <strong>Start / Stop / Delete</strong>.</td></tr>
-  <tr><td><strong>Settings</strong></td><td><strong>Workspace Settings</strong> (Edition, Modi inkl. HIL, Start-Option, VCS/AI-Provider), VCS Tracker / AI-Provider-Kataloge, Import Workspace, Export / Restore Config, Update, Uninstall (Proxy advanced-only).</td></tr>
+  <tr><td><strong>Settings → Images</strong></td><td>Images bauen (<code>● cached</code> / <code>○ not cached</code> bei Base und Komponenten, <code>● built</code> bei Set-/Infra-Bildern) und löschen (<code>● in use</code> / <code>○ unused</code>, mit Größen); Rezept-Editor (Advanced).</td></tr>
+  <tr><td><strong>Settings → Containers</strong></td><td>Container <strong>Start / Stop / Delete</strong> (fehlt das Set-Image, bietet der Start <code>Build now</code> / <code>Build later</code> / <code>Go back</code>).</td></tr>
+  <tr><td><strong>Settings</strong></td><td><strong>Workspace Settings</strong> (Toolchain-Set, Modi inkl. HIL, VCS/AI-Provider), VCS Tracker / AI-Provider-Kataloge, Import Workspace, Export / Restore Config (advanced-only), Update (inkl. Prerelease-Kanal), Uninstall; Proxy advanced-only.</td></tr>
   <tr><td><strong>Launcher-Ansicht (Terminal)</strong></td><td>Zeigt die vollständige tokenisierte WebUI-URL, <strong>Open WebUI</strong> (öffnet den Tab erneut) und <strong>Quit</strong> (fragt, ob laufende Container gestoppt werden sollen – Standard: weiterlaufen lassen).</td></tr>
 </table>
 
 <div class="info">
-  Läuft der Container des Projekts schon, wird er <strong>wiederverwendet</strong>
+  Läuft der Container des Workspaces schon, wird er <strong>wiederverwendet</strong>
   (per <code>podman exec</code> angedockt) statt neu gestartet – das geht
   deutlich schneller.
 </div>
 
 <h3>7.3 Die Web-Option (OpenCode im Browser)</h3>
 
-<p>Hast du als Start-Option <code>web</code> gewählt, läuft im Container dauerhaft
-ein OpenCode-Webdienst. Die URL nennt dir der Start-Log bzw. die WebUI, typischerweise:</p>
+<p>Im Container läuft dauerhaft ein OpenCode-Webdienst – jeder gestartete
+Workspace richtet ihn ein. Die URL nennt dir der Start-Log bzw. die WebUI,
+typischerweise:</p>
 
 <pre><code>http://127.0.0.1:4096
 </code></pre>
 
-<p>Frischer Web-Zugriff erzeugt einen Einmal-Pair-Link (ADR 0024): <strong>Web
-Access</strong> holt den Link und öffnet ihn in einem neuen Tab direkt beim
-Klick; wenn das Pairing scheitert, erscheint die plain-URL als Rückfallebene
-zum Kopieren.</p>
+<p>Frischer Web-Zugriff erzeugt einen Einmal-Pair-Link (ADR 0024): Der
+<strong>Web</strong>-Button der Karte holt den Link und öffnet ihn in einem
+neuen Tab direkt beim Klick; wenn das Pairing scheitert, erscheint die
+plain-URL als Rückfallebene zum Kopieren.</p>
 
 <p><strong>Port-Suchbereich:</strong> Falls 4096 belegt ist, probiert der Start
 automatisch die Ports 4096–4196 durch.</p>
@@ -550,17 +591,19 @@ automatisch die Ports 4096–4196 durch.</p>
 
 <ol>
   <li><strong>Projekt hinzufügen</strong> – über die zugehörige Aktion in der Weboberfläche</li>
-  <li><strong>~/project auswählen</strong> – steht <strong>ganz unten</strong> in der
-      Ordnerliste (siehe Pfadmodell, Abschnitt 6)</li>
+  <li><strong>~/workspace auswählen</strong> – der gemountete Workspace-Ordner
+      (siehe Pfadmodell, Abschnitt 6)</li>
   <li><strong>Session starten</strong> – los geht's mit OpenCode im Browser</li>
 </ol>
 
+<img src="screenshots/opencode-webui.png" alt="OpenCode-Weboberfläche im Browser mit dem Workspace-Ordner unten rechts">
+
 <p>Beim Zugriff auf ein laufendes Workspace dockt die WebUI über
 <code>podman exec</code> an: Jede Workspace-Karte hat Start-Buttons
-<strong>Console / OpenCode / Web</strong> – Start + Zugriff in einem Klick. Eine
-Console-Session ist eine unabhängige Shell und ändert deine konfigurierte
-Start-Option nicht. Läuft der Container mit Start-Option <code>web</code>, aber
-ohne freigegebenen Web-Port, startet sie ihn mit geprüftem
+<strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im
+Advanced-Modus) – Start + Zugriff in einem Klick. Eine
+Console-Session ist eine unabhängige Shell. Läuft der Container ohne
+freigegebenen Web-Port, ersetzt die WebUI ihn mit geprüftem
 <code>--start_web</code>-Neustart neu (Auto-Adopt).</p>
 
 <h2 id="tipps">8. Tipps für den Alltag</h2>
@@ -575,10 +618,12 @@ Session stopfen.</p>
 
 <h3>Tipp 2: OpenCode im Terminal verwenden</h3>
 
-<p>Bei der Projekteinrichtung <strong>Start-Option <code>opencode</code></strong>
-(oder <code>console</code> + dort <code>opencode</code>) wählen – das OpenCode-TUI zeigt
-<strong>mehr Infos zur laufenden Session</strong> als die Weboberfläche und gibt dir
-über <code>/session</code> einen <strong>Überblick über bisherige Sessions</strong>.</p>
+<p>Öffne den Workspace über den <strong>OpenCode</strong>-Button der Karte –
+das OpenCode-TUI zeigt <strong>mehr Infos zur laufenden Session</strong> als
+die Weboberfläche. Über <code>/session</code> bekommst du einen
+<strong>Überblick über bisherige Sessions</strong>, mit <code>/new</code>
+startest du eine frische Session (pro Aufgabe eine eigene – siehe Tipp 1).
+<code>/handoff</code> überträgt den Inhalt der aktuellen Session in eine neue.</p>
 
 <h3>Tipp 3: Skills nutzen</h3>
 
@@ -590,12 +635,14 @@ Aufruf im OpenCode-TUI:</p>
 <pre><code>/skills
 </code></pre>
 
-  <p>Die <strong>ersten Skills</strong> werden bereits bei der Projekterstellung
+<img src="screenshots/opencode-command-palette.png" alt="OpenCode Slash-Command-Palette">
+
+  <p>Die <strong>ersten Skills</strong> werden bereits bei der Workspace-Erstellung
 installiert: geladen werden sie aus zwei Repos — <code>mattpocock/skills</code>
 und <code>shredingerlabs/shredinger-skills</code> — nach
 <code>.opencode_config/skills/</code>, eingerichtet wird das Set im First-Setup
 über den Befehl <code>/setup-matt-pocock-skills</code> — deshalb ist die erste Session so wichtig
-(siehe Warnung in 5.3). Nur <code>Code</code>-Projekte durchlaufen dieses
+(siehe Warnung in 5.3). Nur <code>Code</code>-Workspaces durchlaufen dieses
 Skills-Setup: bei <code>Chat Agent (NO_CODE)</code> und <code>PKM</code> entfällt
 es im First-Run (die PKM-Templates bringen ihr eigenes Skills-Set mit). Danach
 kannst du über <code>/skills</code> weitere hinzufügen oder aktivieren.</p>
@@ -614,7 +661,7 @@ der Fortschritt aber komplett stillsteht, oc-sandbox beenden, Container prüfen
 <h3>„Erster Start nach dem Neustart ist langsam“</h3>
 <p>Beim ersten Start nach einem System- oder WSL-Neustart muss die
 Podman-Umgebung neu hochfahren – das dauert. Einfach abwarten; ab dem
-zweiten Projektstart in derselben Sitzung geht es deutlich schneller.</p>
+zweiten Workspace-Start in derselben Sitzung geht es deutlich schneller.</p>
 
 <h3>„Web-URL nicht erreichbar“</h3>
 <p>Die URL (z.B. <code>http://127.0.0.1:4096</code>) gilt <em>auf dem Rechner,
@@ -622,23 +669,24 @@ auf dem der Container läuft</em>. Der genaue Port steht in der URL-Anzeige der
 Launcher-Ansicht im Terminal. Für die Web-Option benötigt OpenCode ein Git-Repo im
 <code>workspace/</code>-Ordner:
 Bei leeren Workspaces legt der Wizard automatisch eines an, falls keins
-existiert; bei geklonten Projekten ist das Repo durch den Clone ohnehin
+existiert; bei geklonten Workspaces ist das Repo durch den Clone ohnehin
 vorhanden.</p>
 
 <h3>„Setup ist abgebrochen / fehlgeschlagen“</h3>
 <p>Das Workspace bleibt registriert. oc-sandbox neu öffnen, <strong>Workspace → Open</strong>
-wählen und <code>Retry</code> drücken – es wird nur der unvollständige Schritt
+wählen und <strong>Run setup</strong> drücken – es wird nur der unvollständige Schritt
 wiederholt, nicht alles.</p>
 
 <div class="info">
   <strong>Nicht Teil dieses Quickstart Guide:</strong> Hardware-in-the-Loop-Tests
-  (USB-Oszilloskop, Mikrocontroller) und der Squid-Proxy-Modus. Sie sind
-  trotzdem verfügbar – Details dazu stehen in der README des Repos
-  (Abschnitt „HIL: udev-Regeln installieren“).
+  (USB-Oszilloskop, Mikrocontroller), der Squid-Proxy-Modus und die
+  Diktier-Funktion (lokales Speech-to-Text). Sie sind trotzdem verfügbar –
+  Details dazu stehen in der README des Repos (Abschnitte „HIL Mode“,
+  „Dictation“ und „Security principles“).
 </div>
 
 <footer>
-  oc-sandbox – Quickstart Guide · Stand: Oktober 2026 ·
+  oc-sandbox – Quickstart Guide · Stand: Dezember 2026 ·
   Erzeugt aus dem Repo <code>oc_sandbox</code> (docs/index.html)
 </footer>
 
