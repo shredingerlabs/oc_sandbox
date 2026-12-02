@@ -652,3 +652,13 @@ Workspace-local VCS or AI secret configuration stored separately from the tool's
 
 **atomic config write**:
 Configuration update method using temporary files and atomic rename operations to prevent corruption during crashes, with automatic backup creation.
+
+### Hardware in the loop
+
+**HIL mode**:
+Start-time workspace mode for hardware-in-the-loop testing: host-side udev rules (99-hil.rules) map the rig's USB oscilloscope to a bus anchor (`/dev/scope0`) and serial MCU devices to nodes under `/dev/hil`, and the sandbox start mounts them live into the container (scope bus dir, `/dev/hil`, `ttyAMA` devices). Enabled per workspace via the modes toggle in Workspace Settings or `--hil_mode`; applies only at container start (see next-start apply).
+_Avoid_: human-in-the-loop approval gates — those must not be abbreviated HIL (the embedded-edition prototype's usage is the wrong term).
+
+**rig**:
+The live bench hardware under test — MCU(s), oscilloscope, probes, wiring, voltages. What HIL mode exposes to the sandbox and what the hardware-in-loop discipline operates on.
+_Avoid_: bench (the workbench/setup as a whole), device (each rig member is a device, not the rig).
