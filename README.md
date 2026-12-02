@@ -354,9 +354,14 @@ ls -l /dev/scope0 /dev/hil/  # verify
 ```
 
 `start.sh --hil_mode` (or the HIL switch in Workspace Settings) mounts
-`/dev/hil` live into the container. Note: the whole USB bus of the scope is
-mounted, not just the one device (libusb limitation); serial devices may appear
-as `nobody:nogroup` — see [troubleshooting](#troubleshooting).
+`/dev/hil` live into the container. The udev rules mirror the scope's device
+node alone into `/dev/hil/usb/<bus>/<devnum>`; start.sh bind-mounts that
+one-device directory onto the container's `/dev/bus/usb/<bus>` (libusb needs
+the standard path), so the container sees only the scope — not everything else
+on that USB bus. After re-enumeration the rules swap the node in place: the
+directory (and with it the live mount) survives without a container restart
+(ADR 0047). Serial devices may appear as `nobody:nogroup` — see
+[troubleshooting](#troubleshooting).
 
 ## Dictation
 
@@ -512,8 +517,12 @@ fail with `PermissionError` or `LIBUSB_ERROR_ACCESS`. System groups like
 `dialout` (GID 20) are not mapped into the rootless user namespace. Options:
 
 ```bash
-# a) one session (reset on next plug): 
-sudo chmod a+rw /dev/bus/usb/XXX/YYY
+# a) one session (reset on next plug): chmod the node the container opens —
+#    the scope's mirror node or a serial node under /dev/hil. NOT
+#    /dev/bus/usb/XXX/YYY: that only affects the host-side node, not the
+#    mirror node the container actually opens.
+sudo chmod a+rw /dev/hil/usb/XXX/YYY
+sudo chmod a+rw /dev/hil/ttyACM0
 # b) persistent: add dialout-GID to /etc/subgid, re-login
 echo "$(id -un):20:1" | sudo tee -a /etc/subgid
 ```
@@ -534,7 +543,7 @@ echo "$(id -un):20:1" | sudo tee -a /etc/subgid
   proxied start); `--offline` for no-network runs
 - The WebUI binds `127.0.0.1` behind a per-launch tokenized URL only — nothing
   re-enterable is persisted, and the token dies with the process
-- HIL mode uses bus-level passthrough (only the scope's USB bus, never `/dev/bus/usb` entirely)
+- HIL mode passes through single devices only (the scope via a udev-maintained `/dev/hil/usb` mirror mounted at the standard bus path, serial MCUs via `/dev/hil`; never `/dev/bus/usb` as a whole)
 - Dictation audio never leaves the machine: the per-workspace `oc-stt` member transcribes locally, audio is persisted nowhere beyond the transcription request, and the STT port is published on loopback only
 - Config backups contain no VCS or AI credentials; restores validate JSON and replace one file atomically
 

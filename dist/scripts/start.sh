@@ -660,18 +660,23 @@ if $HIL_MODE; then
   #     matching device node there. A symlink elsewhere (e.g.
   #     /dev/hil/scope0) does NOT help — libusb only knows the standard
   #     path /dev/bus/usb/*.
-  #     We therefore resolve the bus number at runtime (stable as long as
-  #     the device stays on the same physical port — see
+  #     The udev rule therefore mirrors the ONE scope device node into
+  #     /dev/hil/usb/<Bus>/<Devnum> — a real char node with the current
+  #     major:minor, group dialout, re-created on every re-enumeration;
+  #     the never-deleted directory keeps the live mount alive
+  #     (ADR 0047). We resolve the bus number at runtime (stable as long
+  #     as the device stays on the same physical port — see
   #     udev/99-hil.rules for the autosuspend fix against sporadic
-  #     re-enumeration) and mount ONLY this one bus directory live, not
-  #     all of /dev/bus/usb. That gives access to everything currently
-  #     attached to this bus/hub (libusb cannot be more granular), but
-  #     not to the host's other USB buses.
+  #     re-enumeration) and mount ONLY that single-device directory onto
+  #     the standard bus path: the container sees the scope alone, not
+  #     everything attached to the bus, and never /dev/bus/usb as a
+  #     whole.
   if [[ -e /dev/scope0 ]]; then
-    SCOPE_REAL=$(readlink -f /dev/scope0)          # z.B. /dev/bus/usb/007/055
+    SCOPE_REAL=$(readlink -f /dev/scope0)           # z.B. /dev/bus/usb/007/055
     SCOPE_BUS_DIR="$(dirname "$SCOPE_REAL")"        # z.B. /dev/bus/usb/007
-    if [[ -d "$SCOPE_BUS_DIR" ]]; then
-      DEVICE_ARGS+=(-v "${SCOPE_BUS_DIR}:${SCOPE_BUS_DIR}")
+    SCOPE_MIRROR_DIR="/dev/hil/usb/$(basename "$SCOPE_BUS_DIR")"  # z.B. /dev/hil/usb/007
+    if [[ -d "$SCOPE_MIRROR_DIR" ]]; then
+      DEVICE_ARGS+=(-v "${SCOPE_MIRROR_DIR}:${SCOPE_BUS_DIR}")
       # No --device-cgroup-rule: in rootless mode (user namespace) there
       # is no usable devices cgroup controller; podman rejects the flag
       # ("not supported in rootless mode"). That is harmless because
@@ -680,6 +685,13 @@ if $HIL_MODE; then
       # granted solely by the bind mount + the group membership inherited
       # via --userns=keep-id/--group-add keep-groups (dialout, see
       # udev/99-hil.rules).
+    else
+      echo "Note: ${SCOPE_MIRROR_DIR} is missing while /dev/scope0 exists — the" >&2
+      echo "         installed udev/99-hil.rules are outdated (no mirror tree yet)." >&2
+      echo "         Copy the current udev/99-hil.rules to /etc/udev/rules.d/, run" >&2
+      echo "         'sudo udevadm control --reload-rules && sudo udevadm trigger' and" >&2
+      echo "         restart the container; until then the oscilloscope stays" >&2
+      echo "         unmounted." >&2
     fi
   else
     echo "Note: /dev/scope0 is missing. That is a side effect, not a blocker:" >&2

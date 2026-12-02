@@ -218,13 +218,18 @@ dist/scripts/start.sh ~/workspaces/customer-x --start_web --detach
 > access. Without `--detach`, `opencode serve` runs foreground; Ctrl+C stops
 > and removes the container.
 
-> **`--hil_mode` and USB safety:** the script resolves the real path of
-> `/dev/scope0` (e.g. `/dev/bus/usb/007/055`) at runtime and mounts the parent
-> bus directory (`/dev/bus/usb/007/`) into the container. **All USB devices on
-> the same physical USB bus number** are visible in the container — not just
-> the scope. A finer scope (single device) is not possible with libusb, since
-> `libps2000` itself scans `/dev/bus/usb/*` via `readdir`. The risk stays
-> limited: only that one bus is mounted, not `/dev/bus/usb` as a whole.
+> **`--hil_mode` and USB safety:** the udev rules mirror the scope's single
+> device node into `/dev/hil/usb/<bus>/<devnum>` (e.g. `/dev/hil/usb/007/055`
+> — a real char node with the current major:minor, re-created on every
+> re-enumeration inside a never-deleted directory). The script resolves the
+> bus via `/dev/scope0` at runtime and bind-mounts that one-device directory
+> onto the container's `/dev/bus/usb/<bus>/`: `libps2000` scans the standard
+> path via `readdir` (a finer scope is impossible with libusb itself), but the
+> directory contains only the scope. Only this one node is visible in the
+> container — not the other devices on the bus, and never `/dev/bus/usb` as a
+> whole. If the mirror directory is missing while `/dev/scope0` exists, the
+> installed `99-hil.rules` are outdated: update them (README, HIL Mode) —
+> start.sh warns and leaves the scope unmounted (no bus-level fallback).
 
 The container starts an interactive shell. Start OpenCode with:
 
