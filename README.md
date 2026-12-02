@@ -95,8 +95,6 @@ and exits. Quitting asks "Stop running containers before quitting? [y/N]" —
 default is to leave them running; the token dies with the process, so a stale
 tab shows the "server stopped — relaunch oc-sandbox" screen.
 
-![Terminal launcher face: tokenized WebUI URL, Open WebUI, Quit](docs/screenshots/tui-launcher.png)
-
 ![Quit confirmation: stop running containers before quitting?](docs/screenshots/tui-quit-confirm.png)
 
 ### The screens
@@ -108,69 +106,37 @@ the update banner when an update is available.
 
 ![The Open screen in dark theme](docs/screenshots/workspaces-open-dark.png)
 
-| Screen                          | Function                                                                                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Workspace → Open**            | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web** (Console/OpenCode Advanced-only), gear, restart, stop, and dictation-sidecar access while running |
-| **Workspace → New**             | Create a workspace (the wizard below)                                                                                                                                       |
-| **Settings → Workspace Settings** | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list          |
-| **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                          |
-| **Settings → Import Workspace** | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                        |
-| **Settings → Images**           | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced) |
-| **Settings → Containers**       | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back) |
-| **Settings → Export / Restore Config** | Named config backup round trip (advanced-only)                                                                                                                 |
-| **Settings → Update / Uninstall** | Update card (§ update below) and the typed-`uninstall` wizard                                                                                                        |
-| **Settings → Proxy**            | Per-workspace proxy member: start/stop/rebuild and the inline allowlist editor (advanced-only)                                                                              |
-
-![VCS Tracker catalog](docs/screenshots/settings-vcs-tracker.png)
-
-![AI-Provider catalog](docs/screenshots/settings-ai-provider.png)
-
-![Images screen, nothing built](docs/screenshots/settings-images.png)
-
-![Image build in progress](docs/screenshots/settings-images-build-running.png)
+| Screen                                   | Function                                                                                                                                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Workspace → Open**                     | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web** (Console/OpenCode Advanced-only), gear, restart, stop, and dictation-sidecar access while running |
+| **Workspace → New**                      | Create a workspace (the wizard below)                                                                                                                                                                                                                        |
+| **Settings → Workspace Settings**        | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list                                                                                                             |
+| **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                         |
+| **Settings → Import Workspace**          | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                                                                                                         |
+| **Settings → Images**                    | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced)                                                            |
+| **Settings → Containers**                | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back)                                                                         |
+| **Settings → Export / Restore Config**   | Named config backup round trip (advanced-only)                                                                                                                                                                                                               |
+| **Settings → Update / Uninstall**        | Update card (§ update below) and the typed-`uninstall` wizard                                                                                                                                                                                                |
+| **Settings → Proxy**                     | Per-workspace proxy member: start/stop/rebuild and the inline allowlist editor (advanced-only)                                                                                                                                                               |
 
 ### New Workspace
 
 The wizard is a single form: it asks for the **workspace source** ("Blank
 Workspace" or "From Repo" — clones happen inside the container during first-run
 setup), the **workspace name** (derived from the repo URL on From Repo, still
-editable) and creates the workspace root under your workspaces root. **VCS
-credentials** and the **AI provider** are catalog picks — both selects are fed
-by the reusable catalogs (Settings → VCS Tracker / AI-Provider); the typed
-token is per-workspace, stored workspace-locally in `.git_local/` (hidden
-input), and the git identity rides with the picked tracker entry.
-
-Other git hosts are unsupported — pick `none` and configure git inside the
-workspace.
-
-![New Workspace wizard, Standard mode](docs/screenshots/new-workspace-standard.png)
-
-![From Repo source with the repo URL field](docs/screenshots/new-workspace-from-repo.png)
+editable) and creates the workspace root under your workspaces root.
 
 The **Agent** row picks the workspace kind: `Code` (default) or chat/PKM
 variants (PKM pins the toolchain set to base only — un-pinning restores
-the prior selection). The **AI provider** row offers `none` plus the
-AI-Provider catalog entries — a custom provider (name, OpenAI-compatible
-endpoint, token) is managed in Settings → AI-Provider, and the token you
-type is written to `opencode.json` v2 and `.opencode_data/credentials/`
-(see ADR-0022/0025). Replacing existing credentials is a Workspace
-Settings flow.
+the prior selection). 
+
+![Toolchain set chips and the Advanced toolchain multi-select](docs/screenshots/new-workspace-advanced.png)
 
 The **Toolchain set** row offers the manifest bundles as chips (chat/pkm
 rendered "base only"); a bundle preselects the toolchain multi-select
 under it (Advanced-only: flat alphabetical list with live cached
 markers, invalid units disabled with their reason, "n of m selected"
-header) — editing the multi-select reads **Custom**. The **Modes** row
-presets start-time flags (`use_proxy` / `offline` / `CBM-UI` / `HIL`,
-Advanced-only — selecting any hardware toolchain presets the HIL toggle,
-a preset, not a pin), **Dictation** is the per-workspace speech-to-text
-opt-in (Standard-visible, default off — see [Dictation](#dictation)),
-and **Search** (Advanced-only) picks the per-workspace web search:
-`websearch` (no API key), the SearXNG pod member, or none.
-
-![Toolchain set chips and the Advanced toolchain multi-select](docs/screenshots/new-workspace-advanced.png)
-
-![Modes, Dictation, and Search rows](docs/screenshots/new-workspace-modes-search.png)
+header) — editing the multi-select reads **Custom**.
 
 While the selection's set image is missing, an **Image build** row
 offers **Build now** / **Build later** (default: Build now) with the
@@ -178,22 +144,34 @@ honest cost line — how many toolchains need building, never time
 estimates. The create summary confirm shows the full plan before
 anything runs.
 
-![Create summary confirm](docs/screenshots/new-workspace-confirm.png)
+The **AI provider** row offers `none` plus the
+AI-Provider catalog entries — a custom provider (name, OpenAI-compatible
+endpoint, token) is managed in Settings → AI-Provider, and the token you
+type is written to `opencode.json` v2 and `.opencode_data/credentials/`
+(see ADR-0022/0025). Replacing existing credentials is a Workspace
+Settings flow.
+
+The **Modes** row presets start-time flags (`use_proxy` / `offline` / `CBM-UI` / `HIL`,
+Advanced-only — selecting any hardware toolchain presets the HIL toggle,
+a preset, not a pin), **Dictation** is the per-workspace speech-to-text
+opt-in (Standard-visible, default off — see [Dictation](#dictation)),
+and **Search** (Advanced-only) picks the per-workspace web search:
+`websearch` (no API key), the SearXNG pod member, or none.
+
+![Modes, Dictation, and Search rows](docs/screenshots/new-workspace-modes-search.png)
 
 First-run setup runs automatically in the background (CBM configuration, then —
 for `code` workspaces — interactive skills setup in a host terminal window;
 the window opens automatically when the skills stage arrives, `chat` and `pkm`
 workspaces skip the stage; on a headless/SSH machine the browser shows the
-exact copyable command instead). On failure the workspace card offers
-**Run setup** — a retry repeats only the incomplete step — and, while a setup
-session is pending, **Cancel setup**; cancelling preserves partial progress.
-**OpenCode must be exited via `/exit`.**
-
-![First-run skills setup opens in its own host terminal window](docs/screenshots/opencode-skills-setup.png)
-
-![Skills setup asks for the issue tracker](docs/screenshots/opencode-skills-setup-issue-tracker.png)
+exact copyable command instead). 
 
 ![Skills setup asks AGENTS.md vs CLAUDE.md](docs/screenshots/opencode-skills-setup-agents-md.png)
+
+On failure the workspace card offers **Run setup** — a retry repeats only the incomplete 
+step — and, while a setup session is pending, **Cancel setup**; cancelling preserves
+partial progress. **OpenCode must be exited via `/exit`** on initial run.
+![OpenCode slash-command palette](docs/screenshots/opencode-command-palette.png)
 
 ### Open Workspace
 
@@ -209,16 +187,14 @@ the click, with a plain-URL fallback when pairing fails.
 
 ![Workspace → Open: favorite and registered cards with start buttons](docs/screenshots/workspaces-open.png)
 
-![A card queued behind a running op](docs/screenshots/workspaces-open-starting.png)
-
-![OpenCode web UI in the browser](docs/screenshots/opencode-webui.png)
-
 Cards show the last active date relative — `never used`, `just now`,
 `n min ago`, `nh ago`, `nd ago`, older as `on YYYY-MM-DD` — instead of the
 workspace path. If a running container has no published web port, it is
 replaced by a verified `--start_web` restart (auto-adopt). A headless/SSH
 machine gets the exact copyable command in the browser instead, with the
 session pending until it completes in your own terminal.
+
+![A card queued behind a running op](docs/screenshots/workspaces-open-starting.png)
 
 ### Workspace settings
 
@@ -315,8 +291,6 @@ auto-deleted). Build all rides `build-images.sh --all`; per-row builds ride
 
 ![Built set images with sizes and in-use/unused markers](docs/screenshots/settings-images-built-sets.png)
 
-![Building a toolchain set image](docs/screenshots/new-workspace-building-toolchains.png)
-
 The per-row **Edit recipe** editor (Advanced display) opens on the tool table:
 the recipe's pinned tools, each with its name, an editable version field and a
 **Search latest** button (an advisory lookup against the tool's registry —
@@ -342,21 +316,21 @@ never sees a build (builds ride `--network host` over the host's own proxy
 environment, so no allowlist entries are ever needed for them). The complete
 list of build-time source hosts, for restricted-host administrators:
 
-| Host | Feeds |
-| --- | --- |
-| `archive.ubuntu.com`, `security.ubuntu.com` | apt packages (every recipe) |
-| `docker.io` | the base image's `FROM ubuntu:24.04` pull |
-| `pypi.org`, `files.pythonhosted.org` | pip packages |
-| `registry.npmjs.org` | npm packages |
-| `deb.nodesource.com` | the base's node runtime |
-| `sh.rustup.rs`, `static.rust-lang.org` | rustup installs |
-| `github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com` | GitHub release assets and raw scripts |
-| `gitlab.com` | GitLab release assets (glab) |
-| `opencode.ai` | OpenCode release channel (older pins) |
-| `cdn.playwright.dev` | the playwright browser CDN (browser downloads) |
-| `packages.ros.org` | the ROS 2 apt repository key |
-| `labs.picotech.com` | the PicoScope apt repository |
-| `downloads.arduino.cc` | arduino-cli release assets |
+| Host                                                                       | Feeds                                          |
+| -------------------------------------------------------------------------- | ---------------------------------------------- |
+| `archive.ubuntu.com`, `security.ubuntu.com`                                | apt packages (every recipe)                    |
+| `docker.io`                                                                | the base image's `FROM ubuntu:24.04` pull      |
+| `pypi.org`, `files.pythonhosted.org`                                       | pip packages                                   |
+| `registry.npmjs.org`                                                       | npm packages                                   |
+| `deb.nodesource.com`                                                       | the base's node runtime                        |
+| `sh.rustup.rs`, `static.rust-lang.org`                                     | rustup installs                                |
+| `github.com`, `objects.githubusercontent.com`, `raw.githubusercontent.com` | GitHub release assets and raw scripts          |
+| `gitlab.com`                                                               | GitLab release assets (glab)                   |
+| `opencode.ai`                                                              | OpenCode release channel (older pins)          |
+| `cdn.playwright.dev`                                                       | the playwright browser CDN (browser downloads) |
+| `packages.ros.org`                                                         | the ROS 2 apt repository key                   |
+| `labs.picotech.com`                                                        | the PicoScope apt repository                   |
+| `downloads.arduino.cc`                                                     | arduino-cli release assets                     |
 
 Infra-only (the shared infrastructure images build outside
 `build-images.sh`'s §7 contract — same build-time-only rule):
@@ -430,8 +404,6 @@ editable review dialog:
 
 The command is also reachable as **`/dictate`** from the palette/slash UI.
 
-![OpenCode slash-command palette](docs/screenshots/opencode-command-palette.png)
-
 **Keybind note:** `ctrl+alt+s` is verified free against the shipped
 opencode keybind defaults and decodes on terminals that do not report
 modifiers (SSH/tmux/legacy encoding) — `ctrl+shift+<letter>` chords collapse
@@ -460,8 +432,6 @@ Firefox record webm/opus, Safari falls back to mp4/AAC; recordings stay
 in-memory. The sidecar is reachable only from your own machine (loopback
 publish).
 
-![Workspace card with the dictation-sidecar mic icon](docs/screenshots/workspaces-open-dictation.png)
-
 Workspace cards on that screen also carry a star icon: clicking it favorites
 the workspace, moving its card into the **Favorite workspaces** section at the
 top of Workspace → Open (clicking again moves it back into Registered
@@ -471,14 +441,14 @@ nothing else — the flag is purely organizational.
 
 ### Degradation matrix
 
-| Situation | Behavior |
-| --------- | -------- |
-| No microphone / headless machine | The `oc-stt` member still runs (the sidecar path works); recording in the OpenCode TUI toasts "no audio input". |
-| WSL2 (WSLg) | The WSLg PulseAudio server is auto-detected (`/mnt/wslg/PulseServer`) — no manual setup. |
-| Audio session died since boot | The first transcription attempt doubles as a health check and toasts "no audio input" instead of yielding an empty transcript. |
-| `--offline` run | The STT member is excluded entirely (silent skip). |
-| STT member down / unreachable | A clear "STT member unreachable" toast; transcription is skipped. |
-| SELinux distro | The PulseAudio socket mount is deliberately plain — on SELinux hosts append `label=disable` to the socket bind mount (Ubuntu/AppArmor unaffected). |
+| Situation                        | Behavior                                                                                                                                           |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No microphone / headless machine | The `oc-stt` member still runs (the sidecar path works); recording in the OpenCode TUI toasts "no audio input".                                    |
+| WSL2 (WSLg)                      | The WSLg PulseAudio server is auto-detected (`/mnt/wslg/PulseServer`) — no manual setup.                                                           |
+| Audio session died since boot    | The first transcription attempt doubles as a health check and toasts "no audio input" instead of yielding an empty transcript.                     |
+| `--offline` run                  | The STT member is excluded entirely (silent skip).                                                                                                 |
+| STT member down / unreachable    | A clear "STT member unreachable" toast; transcription is skipped.                                                                                  |
+| SELinux distro                   | The PulseAudio socket mount is deliberately plain — on SELinux hosts append `label=disable` to the socket bind mount (Ubuntu/AppArmor unaffected). |
 
 ### Operations notes
 
