@@ -18,6 +18,6 @@ USER root
 RUN npm install -g \
         typescript@7.0.2 \
         jest@30.5.2 \
-        pnpm@12.25.1 \
+        pnpm@12.26.0 \
         corepack@0.36.0 \
         better-sqlite3@13.2.0

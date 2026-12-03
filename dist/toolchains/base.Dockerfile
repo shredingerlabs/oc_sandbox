@@ -35,13 +35,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # --- GitLab CLI (glab) — pinned ------------------------------------------------
-RUN curl -fsSL "https://gitlab.com/gitlab-org/cli/-/releases/v1.134.0/downloads/glab_1.134.0_linux_amd64.tar.gz" \
+RUN curl -fsSL "https://gitlab.com/gitlab-org/cli/-/releases/v1.135.0/downloads/glab_1.135.0_linux_amd64.tar.gz" \
         | tar xz --strip-components=1 -C /usr/local/bin bin/glab
 
 # --- OpenCode — pinned ----------------------------------------------------------
 # GitHub release asset with the version embedded (the floating
 # opencode.ai/update/api/latest channel died with CACHEBUST).
-RUN curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.3/opencode-linux-x64.tar.gz \
+RUN curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.4.4/opencode-linux-x64.tar.gz \
         | tar xz -C /usr/local/bin opencode \
     && chmod +x /usr/local/bin/opencode
 
