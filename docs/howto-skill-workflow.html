@@ -157,11 +157,11 @@ npx skills update
 <p>In oc-sandbox werden die Skills bei der Projekterstellung automatisch
 geladen — zusätzlich aus dem begleitenden Set
 <a href="https://github.com/shredingerlabs/shredinger-skills"><code>shredingerlabs/shredinger-skills</code></a>
-(Einrichtung über <code>/setup-matt-pocock-skills</code>, siehe Abschnitt 2).</p>
+(Einrichtung über <code>@setup-matt-pocock-skills</code>, siehe Abschnitt 2).</p>
 
 <h2 id="setup">2. Setup (oc-sandbox: bereits beim container init)</h2>
 
-<p>Einmalig pro Repo vom CodingAgent <code>/setup-matt-pocock-skills</code> ausführen
+<p>Einmalig pro Repo vom CodingAgent <code>@setup-matt-pocock-skills</code> ausführen
 lassen. Konfiguriert Issue-Tracker, Triage-Labels, Doku-Ablage.</p>
 
 <h2 id="tipps">3. Allgemeine Tipps &amp; Erfahrungswerte</h2>
@@ -174,12 +174,16 @@ Tokenfensters (wenn Kontext voll) führt ebenfalls zu Informationsverlusten und
 unvorhersehbaren Verhalten.</p>
 
 <ul>
+  <li><strong>Skills im Prompt per <code>@skill-id</code> erwähnen</strong> — in
+      OpenCode V2 lädt man einen Skill über die Mention (z.&nbsp;B.
+      <code>@implement</code>), nicht mehr über den Slash-Befehl
+      (<code>/implement</code> funktioniert nicht mehr)</li>
   <li><strong>Eine Session pro Anliegen</strong></li>
   <li>Ergebnisse, wichtige <strong>Infos</strong>, usw. <strong>extern speichern und
       verfügbar machen</strong> (GitHub/GitLab issues oder .md files sind gut geeignet)</li>
   <li><strong>Compaction besser vermeiden</strong> Rangfolge bei
       voll werdendem Kontext: weiterarbeiten, solange SmartZone übrig → per
-      <code>/handoff</code> Zusammenfassung an weitere Session übergeben (Auch sinnvoll mit /teach wenn etwas unklar ist) </li>
+      <code>@handoff</code> Zusammenfassung an weitere Session übergeben (Auch sinnvoll mit @teach wenn etwas unklar ist) </li>
   <li>Englische Prompts funktionieren meist besser </li>
   <li><strong>Große Prompts</strong> kann man in .md Files <strong>auslagern</strong>, sauber
       strukturieren und im Prompt darauf referenzieren</li>
@@ -194,12 +198,12 @@ unvorhersehbaren Verhalten.</p>
 
 <div class="info">
   <strong>Phasengrenzen überbrücken:</strong> Am Ende einer Phase kann
-  <code>/handoff</code> die Session kompakt für die nächste übergeben — besser als
+  <code>@handoff</code> die Session kompakt für die nächste übergeben — besser als
   Kontext einfach volllaufen lassen.
 </div>
 <div class="info">
   <strong>Frage unbekannt / Entscheidung nicht möglich ohne Zusatzinfos:</strong> Mit
-  <code>/handoff</code> Session-Zusammenfassung übergeben und Sachverhalt mit <code>/teach</code> in neuer Session erklären lassen.
+  <code>@handoff</code> Session-Zusammenfassung übergeben und Sachverhalt mit <code>@teach</code> in neuer Session erklären lassen.
 </div>
 
 <h2 id="reihenfolge">4. Skill-Reihenfolge</h2>
@@ -209,62 +213,62 @@ unvorhersehbaren Verhalten.</p>
   <tr>
     <td>Viele Unklarheit bei neuem Projekt oder großen Änderungen —
         <strong>Klärung</strong> braucht <strong>mehr als eine Session</strong> (&gt; 100–150k Token)</td>
-    <td><code>/wayfinder</code> auf Idee anwenden →<br>
-        <code>/wayfinder</code> auf jedes <code>wayfinder:xy</code> gelabelte Ticket anwenden →<br>
-        <code>/to-spec</code> auf fertige wayfinder map →<br>
-        <code>/to-tickets</code> auf spec (gleiche Session) →<br>
-        <code>/implement</code> auf jedes <code>ready-for-agent</code> Ticket, oder<br>
-        <code>/implement-spec</code> auf spec (bearbeitet alle Tickets mit Subagents)</td>
+    <td><code>@wayfinder</code> auf Idee anwenden →<br>
+        <code>@wayfinder</code> auf jedes <code>wayfinder:xy</code> gelabelte Ticket anwenden →<br>
+        <code>@to-spec</code> auf fertige wayfinder map →<br>
+        <code>@to-tickets</code> auf spec (gleiche Session) →<br>
+        <code>@implement</code> auf jedes <code>ready-for-agent</code> Ticket, oder<br>
+        <code>@implement-spec</code> auf spec (bearbeitet alle Tickets mit Subagents)</td>
   </tr>
   <tr>
     <td>Wenig Unklarheit bei kleinerer oder gut definierter Projektidee oder
         kleineren Änderungen — <strong>Klärung</strong> passt in <strong>eine Session</strong>
         (&lt; 100–150k Token)</td>
-    <td><code>/grill-with-docs</code> auf Konzept anwenden → <code>/to-spec</code> am Ende
-        der Session anwenden → <code>/to-tickets</code> auf Spec anwenden (gleiche Session) →
-        <code>/implement</code> auf jedes Ticket anwenden, oder<br>
-        <code>/implement-spec</code> auf Spec (bearbeitet alle Tickets mit Subagents)</td>
+    <td><code>@grill-with-docs</code> auf Konzept anwenden → <code>@to-spec</code> am Ende
+        der Session anwenden → <code>@to-tickets</code> auf Spec anwenden (gleiche Session) →
+        <code>@implement</code> auf jedes Ticket anwenden, oder<br>
+        <code>@implement-spec</code> auf Spec (bearbeitet alle Tickets mit Subagents)</td>
   </tr>
   <tr>
     <td>Klar definierte, kleine Änderungen — <strong>Klärung und Umsetzung</strong>
         passiert in <strong>eine Session</strong> (&lt; 100–150k Token)</td>
-    <td><code>/grill-with-docs</code> → <code>/implement</code></td>
+    <td><code>@grill-with-docs</code> → <code>@implement</code></td>
   </tr>
   <tr>
     <td>Ganze <strong>Spec</strong> umsetzen — <strong>viele Tickets</strong>, die
         in <strong>einer Session</strong> orchestriert zusammenpassen
         (Integration-Branch statt Session pro Ticket)</td>
-    <td><code>/implement-spec</code> auf die Spec anwenden</td>
+    <td><code>@implement-spec</code> auf die Spec anwenden</td>
   </tr>
   <tr>
     <td>Pflege der Codebase (regelmäßig, alle paar Tage; auch vor größeren Builds)</td>
-    <td><code>/improve-codebase-architecture</code> — bei großen/pre-KI-Repos als Audit<br>
+    <td><code>@improve-codebase-architecture</code> — bei großen/pre-KI-Repos als Audit<br>
         → gibt Optimierungsvorschläge für KI-optimierte Code-Struktur</td>
   </tr>
   <tr>
     <td>Kleines Skript/Programm oder Klärung ohne Codebase</td>
-    <td>ggf. <code>/grill-me</code> → <code>/implement</code></td>
+    <td>ggf. <code>@grill-me</code> → <code>@implement</code></td>
   </tr>
   <tr>
     <td>Hartnäckiger Bug</td>
-    <td><code>/diagnosing-bugs</code> mit Fehlerbeschreibung ausführen</td>
+    <td><code>@diagnosing-bugs</code> mit Fehlerbeschreibung ausführen</td>
   </tr>
   <tr>
     <td>Incoming Issues von außen (Bug-Reports, externe PRs)</td>
-    <td><code>/triage</code> — kategorisieren, verifizieren, ggf. grillen, als
+    <td><code>@triage</code> — kategorisieren, verifizieren, ggf. grillen, als
         <code>ready-for-agent</code>-Brief aufbereiten</td>
   </tr>
 </table>
 
-<p>Unsicher welcher Skill passt? <code>/ask-matt</code> fragen — Router über den
+<p>Unsicher welcher Skill passt? <code>@ask-matt</code> fragen — Router über den
 ganzen Flow.</p>
 
 <div class="info">
-  <strong>Hinweis:</strong> <code>/implement</code> lädt am Ende automatisch
-  <code>/code-review</code> nach — deshalb taucht es in den Ketten oben nicht
-  explizit auf. <code>/implement</code> schließt das Ticket <strong>nicht</strong> selbst:
+  <strong>Hinweis:</strong> <code>@implement</code> lädt am Ende automatisch
+  <code>@code-review</code> nach — deshalb taucht es in den Ketten oben nicht
+  explizit auf. <code>@implement</code> schließt das Ticket <strong>nicht</strong> selbst:
   Kriterien prüfen und Ticket selbst abschließen (Commits macht
-  <code>/implement</code> selbst, auf dem aktuellen Branch). Eine Session pro
+  <code>@implement</code> selbst, auf dem aktuellen Branch). Eine Session pro
   Ticket; unabhängige Tickets können auch parallel laufen.
 </div>
 
@@ -274,20 +278,20 @@ ganzen Flow.</p>
 darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
 (= ein Kontextfenster &lt; 100–150k Token) Platz hat.</p>
 
-<h3><code>/grill-me</code> — Alles, auch ohne Codebase (sogar ohne Working-Directory)</h3>
+<h3><code>@grill-me</code> — Alles, auch ohne Codebase (sogar ohne Working-Directory)</h3>
 <ul>
   <li>Interview läuft direkt, keine Dokumentation der Ergebnisse</li>
-  <li>Ergebnis direkt nutzbar für <code>/to-spec</code> oder <code>/implement</code></li>
-  <li>Gibt es ein Repo (auch für eine kleine Änderung), ist <code>/grill-with-docs</code> die erste Wahl</li>
+  <li>Ergebnis direkt nutzbar für <code>@to-spec</code> oder <code>@implement</code></li>
+  <li>Gibt es ein Repo (auch für eine kleine Änderung), ist <code>@grill-with-docs</code> die erste Wahl</li>
 </ul>
 
-<h3><code>/grill-with-docs</code> — Codebase, Aufgabe passt in eine Session</h3>
+<h3><code>@grill-with-docs</code> — Codebase, Aufgabe passt in eine Session</h3>
 <ul>
   <li>Interview läuft direkt, aktualisiert <code>CONTEXT.md</code>/ADRs inline</li>
-  <li>Ergebnis direkt nutzbar für <code>/to-spec</code> oder bei kleinen Änderungen <code>/implement</code></li>
+  <li>Ergebnis direkt nutzbar für <code>@to-spec</code> oder bei kleinen Änderungen <code>@implement</code></li>
 </ul>
 
-<h3><code>/wayfinder</code> — Codebase, Aufgabe zu groß für eine Session (Kontext würde volllaufen, bevor Klarheit da ist)</h3>
+<h3><code>@wayfinder</code> — Codebase, Aufgabe zu groß für eine Session (Kontext würde volllaufen, bevor Klarheit da ist)</h3>
 <ul>
   <li>Baut eine <strong>Map</strong> zur Klärung: ein Tracker-Issue
       (<code>wayfinder:map</code>), darunter Child-Tickets — jedes Ticket ist eine
@@ -298,16 +302,16 @@ darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
       Entscheidung freischaltet — laut Doku der Typ, der am häufigsten übersehen
       wird), keine Bau-Slice</li>
   <li>Tickets werden nacheinander, in separaten Sessions, mit dem
-      <code>/wayfinder</code> Skill abgearbeitet („resolve“) bis die Map
+      <code>@wayfinder</code> Skill abgearbeitet („resolve“) bis die Map
       vollständig ist („Route ist klar“)</li>
   <li>Fallen laut Doku: <strong>keinen Production-Code in der Map</strong> schreiben;
       die Map <strong>klein</strong> halten — „prototypemaxxing not planmaxxing“;
       eine Map-Session nach der anderen (nicht parallel)</li>
-      <li>Danach: Map → <code>/to-spec</code> (kollabiert die verlinkten Entscheidungen
-      zu einem baubaren Plan) → <code>/to-tickets</code> in gleicher Session wie /to-spec → <code>/implement</code> pro
-      Ticket in jeweils neuer Session <em>oder</em> <code>/implement-spec</code> auf den gesamten Spec
+      <li>Danach: Map → <code>@to-spec</code> (kollabiert die verlinkten Entscheidungen
+      zu einem baubaren Plan) → <code>@to-tickets</code> in gleicher Session wie @to-spec → <code>@implement</code> pro
+      Ticket in jeweils neuer Session <em>oder</em> <code>@implement-spec</code> auf den gesamten Spec
       (vgl. §6).</li>
-  <li>Braucht Tracker-Anbindung aus <code>/setup-matt-pocock-skills</code> (GitHub,
+  <li>Braucht Tracker-Anbindung aus <code>@setup-matt-pocock-skills</code> (GitHub,
       GitLab, Linear, Jira, Azure DevOps u. a. über „Other“; lokales Tracking über
       .md-Files ist eine first-class-Option, kein Fallback)</li>
 </ul>
@@ -320,19 +324,19 @@ darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
   <tbody>
   <tr><th style="width:20%">Skill</th><th style="width:40%">Ablauf</th><th>Wann einsetzen</th></tr>
   <tr>
-    <td><code>/implement</code></td>
+    <td><code>@implement</code></td>
     <td><strong>Ein Ticket pro Session.</strong> Implementiert das Ticket direkt im
         aktuellen Kontext (keine Subagents), committet auf dem aktuellen Branch,
-        lädt am Ende <code>/code-review</code> nach. Schließt das Ticket
+        lädt am Ende <code>@code-review</code> nach. Schließt das Ticket
         <strong>nicht</strong> selbst.</td>
     <td>Standard für Einzeltickets; ist bereits Pflicht in der
-        <code>/to-tickets</code>-Kette aus §4 — unabhängige Tickets können
+        <code>@to-tickets</code>-Kette aus §4 — unabhängige Tickets können
         parallel via separate Sessions laufen. 
-        <br><code>/implement</code> kann auch direkt kleine Grill-Sessions
+        <br><code>@implement</code> kann auch direkt kleine Grill-Sessions
         oder kleine Änderungen direkt umsetzen. </td>
   </tr>
   <tr>
-    <td><code>/implement-spec</code></td>
+    <td><code>@implement-spec</code></td>
     <td><strong>Ganzer Spec in einer Session.</strong> Liest Spec + Tickets als
         <strong>Task-Graph</strong> (nicht als Liste), legt eine
         <strong>Integration-Branch</strong> an, startet pro Ticket einen
@@ -341,7 +345,7 @@ darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
         <strong>Merger-Subagent</strong> in den Integration-Branch. Wenn das
         „Frontier“ (nicht blockierte Tickets) wächst, startet der Skill
         automatisch weitere Subagents für maximale Parallelität. Am Ende
-        <code>/code-review</code> auf dem Integration-Branch.</td>
+        <code>@code-review</code> auf dem Integration-Branch.</td>
     <td>Wenn der Spec aus vielen Tickets besteht, die zusammenpassen und besser
         in einer Session mit parallelen Subagents fließen, als sie über
         Session-pro-Ticket abzuarbeiten.</td>
@@ -349,18 +353,18 @@ darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
   </tbody>
 </table>
 
-<h3>Voraussetzungen für <code>/implement-spec</code></h3>
+<h3>Voraussetzungen für <code>@implement-spec</code></h3>
 <ul>
-  <li>Spec + Tickets müssen existieren (aus <code>/to-spec</code> →
-      <code>/to-tickets</code>).</li>
-  <li>Issue-Tracker muss eingerichtet sein (<code>/setup-matt-pocock-skills</code>).</li>
+  <li>Spec + Tickets müssen existieren (aus <code>@to-spec</code> →
+      <code>@to-tickets</code>).</li>
+  <li>Issue-Tracker muss eingerichtet sein (<code>@setup-matt-pocock-skills</code>).</li>
 </ul>
 
 <div class="info">
-  <strong>Kontrast zur <code>/implement</code>-Konvention:</strong>
-  <code>/implement-spec</code> <strong>schließt die Tickets selbst</strong> („resolve
+  <strong>Kontrast zur <code>@implement</code>-Konvention:</strong>
+  <code>@implement-spec</code> <strong>schließt die Tickets selbst</strong> („resolve
   each ticket the way the issue tracker closes work“) — im Gegensatz zu
-  <code>/implement</code>, wo das manuell passiert. Bei GitHub via PRs auf
+  <code>@implement</code>, wo das manuell passiert. Bei GitHub via PRs auf
   einem <strong>Integration-Branch</strong> macht das der Skill automatisch;
   sonst je nach Tracker.
 </div>
@@ -379,76 +383,77 @@ darin, ob die Klärung dokumentiert wird und ob sie in eine Agenten-Session
 issues. Lokales Tracking ermöglicht keine Blocking-Abhängigkeiten.</p>
 
 <div class="info">
-  <strong>TIPP:</strong> Mit einem <strong>Leerzeichen vor /skillname</strong> wird der
-  Skill über das Skill-Tool geöffnet und nicht komplett im Terminal ausgegeben.
+  <strong>TIPP:</strong> Ein Skill wird über <strong>@skillname</strong> im Prompt
+  geladen (Skill-Mention) — OpenCode lädt ihn dann über das Skill-Tool, statt ihn
+  komplett im Terminal auszugeben.
 </div>
 
 <h3>Wayfinder</h3>
 
 <p>Starten einer Wayfinder Session:</p>
 
-<pre><code> /wayfinder Hier die Idee beschreiben. Lose Idee oder umfangreiche, detailierte Anwendungsbeschreibung möglich.
+<pre><code>@wayfinder Hier die Idee beschreiben. Lose Idee oder umfangreiche, detailierte Anwendungsbeschreibung möglich.
 </code></pre>
 
 <p>Einzelne Wayfinder Tickets abarbeiten (Skill lädt weitere nötige Skills selbst):</p>
 
-<pre><code> /wayfinder gh issue #2.
+<pre><code>@wayfinder gh issue #2.
 </code></pre>
 
 <p>Wayfinder Map in Spec wandeln:</p>
 
-<pre><code> /to-spec on wayfinder map gh issue #1.
+<pre><code>@to-spec on wayfinder map gh issue #1.
 </code></pre>
 
-<p>Wayfinder Spec in Tickets wandeln (in gleicher Session wie /to-spec):</p>
+<p>Wayfinder Spec in Tickets wandeln (in gleicher Session wie @to-spec):</p>
 
-<pre><code> /to-tickets
+<pre><code>@to-tickets
 </code></pre>
 
 <p>Umsetzen eines <code>ready-for-agent</code> Ticket zur Implementierung:</p>
 
-<pre><code> /implement gh issue #3</code></pre>
+<pre><code>@implement gh issue #3</code></pre>
 
-<p><code>/implement</code> schließt das Ticket <strong>nicht</strong> selbst —
+<p><code>@implement</code> schließt das Ticket <strong>nicht</strong> selbst —
 Kriterien prüfen und Ticket selbst schließen (Commits macht
-<code>/implement</code> selbst, auf dem aktuellen Branch). Am Ende lädt der Agent
-aus <code>/implement</code> automatisch <code>/code-review</code> nach.</p>
+<code>@implement</code> selbst, auf dem aktuellen Branch). Am Ende lädt der Agent
+aus <code>@implement</code> automatisch <code>@code-review</code> nach.</p>
 
 <h3>Implement-Spec</h3>
 
 <p>Ganzen Spec (mit allen zugehörigen Tickets) in einer Session umsetzen:</p>
 
-<pre><code> /implement-spec gh issue #42.
+<pre><code>@implement-spec gh issue #42.
 </code></pre>
 
 <p>(Nummer der Spec-Issue anpassen — die Tickets sind über Blocking-Links
-verknüpft.) <code>/implement-spec</code> <strong>schließt die Tickets selbst</strong>
-— anders als <code>/implement</code>. Alternativ geht statt
-<code>/implement</code>-pro-Ticket auch <code>/implement-spec</code> im
-grill-with-docs-Flow nach <code>/to-tickets</code>. Am Ende läuft
-<code>/code-review</code> automatisch auf dem Integration-Branch.</p>
+verknüpft.) <code>@implement-spec</code> <strong>schließt die Tickets selbst</strong>
+— anders als <code>@implement</code>. Alternativ geht statt
+<code>@implement</code>-pro-Ticket auch <code>@implement-spec</code> im
+grill-with-docs-Flow nach <code>@to-tickets</code>. Am Ende läuft
+<code>@code-review</code> automatisch auf dem Integration-Branch.</p>
 
 <h3>Grill-With-Docs</h3>
 
 <p>Starten einer grill-with-docs Session:</p>
 
-<pre><code>/grill-with-docs Hier die Idee beschreiben. Lose Idee oder umfangreiche, detailierte Anwendungsbeschreibung möglich.
+<pre><code>@grill-with-docs Hier die Idee beschreiben. Lose Idee oder umfangreiche, detailierte Anwendungsbeschreibung möglich.
 </code></pre>
 
 <ol>
   <li>Am Ende der Session (wenn Ergebnis mehr als eine Implementierungs-Session benötigt):
-      <pre><code>/to-spec
+      <pre><code>@to-spec
 </code></pre>
       dann in gleicher Session:
-      <pre><code>/to-tickets
+      <pre><code>@to-tickets
 </code></pre>
       (Nummer des Tickets anpassen)<br>
       dann Umsetzen eines <code>ready-for-agent</code> Tickets zur Implementierung:
-      <pre><code> /implement gh issue #3.
+      <pre><code>@implement gh issue #3.
 </code></pre>
-      (siehe Hinweis oben: Ticket schließt du selbst, <code>/code-review</code> lädt automatisch nach)</li>
+      (siehe Hinweis oben: Ticket schließt du selbst, <code>@code-review</code> lädt automatisch nach)</li>
   <li>Am Ende einer kurzen Session mit wenigen Änderungen:
-      <pre><code> /implement
+      <pre><code>@implement
 </code></pre></li>
 </ol>
 

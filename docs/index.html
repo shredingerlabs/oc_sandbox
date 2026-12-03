@@ -623,16 +623,17 @@ das OpenCode-TUI zeigt <strong>mehr Infos zur laufenden Session</strong> als
 die Weboberfläche. Über <code>/session</code> bekommst du einen
 <strong>Überblick über bisherige Sessions</strong>, mit <code>/new</code>
 startest du eine frische Session (pro Aufgabe eine eigene – siehe Tipp 1).
-<code>/handoff</code> überträgt den Inhalt der aktuellen Session in eine neue.</p>
+<code>@handoff</code> überträgt den Inhalt der aktuellen Session in eine neue.</p>
 
 <h3>Tipp 3: Skills nutzen</h3>
 
 <p><strong>Skills</strong> sind fertige Anleitungs-Werkzeuge für OpenCode – kleine
 „How-does-it-work“-Bausteine, die das Modell bei passenden Aufgaben
 automatisch lädt (z.B. einen Test-Workflow oder einen Setup-Assistenten).
-Aufruf im OpenCode-TUI:</p>
+Aufruf im OpenCode-TUI: <code>@</code> in den Prompt tippen und den Skill
+wählen (oder <code>@skill-id</code> direkt in die Nachricht schreiben):</p>
 
-<pre><code>/skills
+<pre><code>@wayfinder Bugs in der Login-Logik klären
 </code></pre>
 
 <img src="screenshots/opencode-command-palette.png" alt="OpenCode Slash-Command-Palette">
@@ -641,11 +642,12 @@ Aufruf im OpenCode-TUI:</p>
 installiert: geladen werden sie aus zwei Repos — <code>mattpocock/skills</code>
 und <code>shredingerlabs/shredinger-skills</code> — nach
 <code>.opencode_config/skills/</code>, eingerichtet wird das Set im First-Setup
-über den Befehl <code>/setup-matt-pocock-skills</code> — deshalb ist die erste Session so wichtig
+über den Befehl <code>@setup-matt-pocock-skills</code> — deshalb ist die erste Session so wichtig
 (siehe Warnung in 5.3). Nur <code>Code</code>-Workspaces durchlaufen dieses
 Skills-Setup: bei <code>Chat Agent (NO_CODE)</code> und <code>PKM</code> entfällt
-es im First-Run (die PKM-Templates bringen ihr eigenes Skills-Set mit). Danach
-kannst du über <code>/skills</code> weitere hinzufügen oder aktivieren.</p>
+es im First-Run (die PKM-Templates bringen ihr eigenes Skills-Set mit). Weitere
+Skills installierst du über <code>npx skills add</code> (siehe HOWTO) und lädst
+sie im TUI per <code>@skill-id</code>.</p>
 
 <p>Ausführliche Anleitung: <a href="howto-skill-workflow.html">Matt Pococks Skills
 im Entwickler-Workflow (HOWTO)</a>.</p>
