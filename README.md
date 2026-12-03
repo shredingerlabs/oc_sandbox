@@ -387,9 +387,9 @@ usbipd attach --wsl --busid <busid> --auto-attach   # keep this window open
 | `wsl --shutdown` / WSL restart | persists | redo |
 | device replug | persists | `--auto-attach` covers it |
 
-Requires WSL2 (WSL1 has no USB stack at all) and `wsl --update`: the stock 6.6
-kernel ships every HIL serial driver (CDC-ACM, FTDI, CH340, CP210x) as a
-loadable module; old 5.10 kernels (< 5.10.102.1) do not.
+Requires WSL2 (WSL1 has no USB stack at all) and `wsl --update`: USBIP needs a
+kernel ≥ 5.10.60.1, the serial drivers exist from 5.10.102.1, and WSL ≥ 2.3.11
+ships the kernel modules — the current 6.6 kernel has everything.
 
 ## Dictation
 

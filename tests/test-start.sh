@@ -1169,7 +1169,7 @@ grep -q 'usbipd attach --wsl' "$hil_wsldir/log" || {
 grep -q '2-1' "$hil_wsldir/log" || {
   printf 'WSL attach hint did not include the busid\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
 }
-grep -q -- 'usbipd bind' "$hil_wsldir/log" && {
+! grep -q -- 'usbipd bind' "$hil_wsldir/log" || {
   printf 'WSL bound-not-attached fixture wrongly hinted bind\n' >&2; exit 1
 }
 
@@ -1201,6 +1201,22 @@ hil_hint_run "$hil_wsldir/empty.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "
 }
 grep -q 'usbipd list' "$hil_wsldir/log" || {
   printf 'WSL empty fixture did not hint the one-time bind\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 5b) Mixed rig (attached + not-attached + unplugged device): one hint per
+#     observed device state.
+printf '%s' '{"Devices":[{"BusId":"1-2","ClientIPAddress":"172.18.32.1","Description":"PicoScope 2204A","InstanceId":"USB\\VID_0CE9&PID_1007\\E","IsForced":false,"PersistedGuid":null,"StubInstanceId":null},{"BusId":"2-1","ClientIPAddress":null,"Description":"USB Serial","InstanceId":"USB\\VID_2341&PID_0043\\F","IsForced":false,"PersistedGuid":"00000000-0000-0000-0000-000000000003","StubInstanceId":null},{"BusId":null,"ClientIPAddress":null,"Description":"USB Serial","InstanceId":"USB\\VID_10C4&PID_EA60\\G","IsForced":false,"PersistedGuid":"00000000-0000-0000-0000-000000000004","StubInstanceId":null}]}' > "$hil_wsldir/mixed.json"
+hil_hint_run "$hil_wsldir/mixed.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with mixed HIL fixture\n' >&2; exit 1
+}
+grep -q 'udevadm trigger' "$hil_wsldir/log" || {
+  printf 'WSL mixed fixture missed the udev hint\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q 'attach --wsl --busid 2-1' "$hil_wsldir/log" || {
+  printf 'WSL mixed fixture missed the attach hint with busid\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q 'not connected' "$hil_wsldir/log" || {
+  printf 'WSL mixed fixture missed the reconnect hint\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
 }
 
 # 6) Non-WSL host: no hint, even though a fake usbipd is on the probe path.
