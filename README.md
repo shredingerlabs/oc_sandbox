@@ -358,6 +358,39 @@ ls -l /dev/scope0 /dev/hil/  # verify
 mounted, not just the one device (libusb limitation); serial devices may appear
 as `nobody:nogroup` — see [troubleshooting](#troubleshooting).
 
+### Windows (WSL2)
+
+Under WSL2 the distro has no USB hardware of its own — devices reach it only
+through [usbipd-win](https://github.com/dorssel/usbipd-win). Everything
+downstream (udev rules, the bus-dir mount, container access) works exactly as
+on native Linux, with one ordering caveat: install the udev rules **before**
+the first attach; if the device was already attached, run `sudo udevadm trigger`
+on the host to re-process it (`start.sh --hil_mode` prints this hint when it
+applies).
+
+One-time per device — elevated PowerShell (bind is persistent):
+
+```powershell
+usbipd list                     # find the busid
+usbipd bind --busid <busid>     # scope + each board, separately (hubs cannot be attached)
+```
+
+Per session — normal (non-admin) PowerShell:
+
+```powershell
+usbipd attach --wsl --busid <busid> --auto-attach   # keep this window open
+```
+
+| Event | bind | attach |
+|---|---|---|
+| Windows reboot | persists | redo |
+| `wsl --shutdown` / WSL restart | persists | redo |
+| device replug | persists | `--auto-attach` covers it |
+
+Requires WSL2 (WSL1 has no USB stack at all) and `wsl --update`: the stock 6.6
+kernel ships every HIL serial driver (CDC-ACM, FTDI, CH340, CP210x) as a
+loadable module; old 5.10 kernels (< 5.10.102.1) do not.
+
 ## Dictation
 
 Dictation lets you speak a prompt instead of typing it. Every dictation-enabled

@@ -1113,3 +1113,122 @@ if ! grep -q -- 'Failed to bind port 4102' "$port_fail_output"; then
   exit 1
 fi
 printf 'start host-network fallback tests passed\n'
+
+# --- HIL WSL preflight hint (usbipd-win) ------------------------------------------
+# Under WSL the HIL anchors (/dev/scope0, /dev/hil) only exist once the user
+# has attached the rig with usbipd-win from the Windows side. start.sh probes
+# `usbipd.exe state` (Windows interop, JSON {"Devices":[...]}) and prints the
+# one hint that fits the observed device state. Neither anchor exists in this
+# test sandbox, so the hint path always runs when the WSL probe is stubbed.
+
+hil_wsldir="$test_home/hil-wsl"
+mkdir -p "$hil_wsldir"
+printf 'Linux version 6.6.87.2-microsoft-standard-WSL2 (mock)\n' > "$hil_wsldir/proc-wsl"
+printf 'Linux version 6.8.0-generic (mock)\n' > "$hil_wsldir/proc-linux"
+
+fake_usbipd="$fake_bin/usbipd-fake"
+cat > "$fake_usbipd" <<'EOF'
+#!/usr/bin/env bash
+cat "${USBIPD_STATE_FIXTURE:?}"
+EOF
+chmod +x "$fake_usbipd"
+
+hil_hint_run() { # <fixture> <procfile> <stdout-file> <stderr-file>
+  local fixture="$1" proc="$2" out="$3" log="$4"
+  HIL_PROC_VERSION="$proc" HIL_USBIPD="$fake_usbipd" USBIPD_STATE_FIXTURE="$fixture" \
+    bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --hil_mode --detach > "$out" 2> "$log"
+}
+hil_no_wsl_hint() { # <log>
+  ! grep -q '^WSL:' "$1"
+}
+
+# usbipd state fixtures (field set/order per Usbipd.Automation/Device.cs;
+# IsBound = PersistedGuid != null, IsConnected = BusId != null,
+# IsAttached = ClientIPAddress != null — computed client-side, not serialized).
+printf '%s' '{"Devices":[{"BusId":"1-2","ClientIPAddress":"172.18.32.1","Description":"PicoScope 2204A","InstanceId":"USB\\VID_0CE9&PID_1007\\A","IsForced":false,"PersistedGuid":null,"StubInstanceId":null}]}' > "$hil_wsldir/attached.json"
+printf '%s' '{"Devices":[{"BusId":"2-1","ClientIPAddress":null,"Description":"USB Serial","InstanceId":"USB\\VID_2341&PID_0043\\B","IsForced":false,"PersistedGuid":"00000000-0000-0000-0000-000000000001","StubInstanceId":null}]}' > "$hil_wsldir/bound-not-attached.json"
+printf '%s' '{"Devices":[{"BusId":"1-3","ClientIPAddress":null,"Description":"Some board","InstanceId":"USB\\VID_1A86&PID_7523\\C","IsForced":false,"PersistedGuid":null,"StubInstanceId":null}]}' > "$hil_wsldir/connected-unbound.json"
+printf '%s' '{"Devices":[{"BusId":null,"ClientIPAddress":null,"Description":"USB Serial","InstanceId":"USB\\VID_2341&PID_0043\\D","IsForced":false,"PersistedGuid":"00000000-0000-0000-0000-000000000002","StubInstanceId":null}]}' > "$hil_wsldir/bound-unplugged.json"
+printf '%s' '{"Devices":[]}' > "$hil_wsldir/empty.json"
+
+# 1) Device attached, but anchors missing → udev ordering hint.
+hil_hint_run "$hil_wsldir/attached.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with WSL-attached HIL fixture\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q 'run .sudo udevadm trigger. on the host' "$hil_wsldir/log" || {
+  printf 'WSL attached fixture did not hint udevadm trigger\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 2) Device bound but not attached → attach hint with the busid.
+hil_hint_run "$hil_wsldir/bound-not-attached.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with bound-not-attached HIL fixture\n' >&2; exit 1
+}
+grep -q 'usbipd attach --wsl' "$hil_wsldir/log" || {
+  printf 'WSL bound-not-attached fixture did not hint usbipd attach\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q '2-1' "$hil_wsldir/log" || {
+  printf 'WSL attach hint did not include the busid\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q -- 'usbipd bind' "$hil_wsldir/log" && {
+  printf 'WSL bound-not-attached fixture wrongly hinted bind\n' >&2; exit 1
+}
+
+# 3) Device connected but not shared → elevated-bind hint with the busid.
+hil_hint_run "$hil_wsldir/connected-unbound.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with connected-unbound HIL fixture\n' >&2; exit 1
+}
+grep -q 'ELEVATED' "$hil_wsldir/log" || {
+  printf 'WSL connected-unbound fixture did not hint the elevated bind\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+grep -q '1-3' "$hil_wsldir/log" || {
+  printf 'WSL bind hint did not include the busid\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+! grep -q 'attach --wsl' "$hil_wsldir/log" || {
+  printf 'WSL connected-unbound fixture wrongly hinted attach\n' >&2; exit 1
+}
+
+# 4) Device bound but unplugged → reconnect hint.
+hil_hint_run "$hil_wsldir/bound-unplugged.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with bound-unplugged HIL fixture\n' >&2; exit 1
+}
+grep -q 'not connected' "$hil_wsldir/log" || {
+  printf 'WSL bound-unplugged fixture did not hint reconnect\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 5) Nothing shared at all → the generic one-time bind hint.
+hil_hint_run "$hil_wsldir/empty.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with empty HIL fixture\n' >&2; exit 1
+}
+grep -q 'usbipd list' "$hil_wsldir/log" || {
+  printf 'WSL empty fixture did not hint the one-time bind\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 6) Non-WSL host: no hint, even though a fake usbipd is on the probe path.
+hil_hint_run "$hil_wsldir/bound-not-attached.json" "$hil_wsldir/proc-linux" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with non-WSL HIL probe\n' >&2; exit 1
+}
+hil_no_wsl_hint "$hil_wsldir/log" || {
+  printf 'non-WSL host produced a WSL hint\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 7) WSL host but no usbipd.exe interop: start stays silent (degrades to the
+#    generic side-effect notes) and does not fail.
+if ! HIL_PROC_VERSION="$hil_wsldir/proc-wsl" \
+  bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --hil_mode --detach > "$hil_wsldir/out" 2> "$hil_wsldir/log"; then
+  printf 'start script failed when usbipd.exe is absent\n' >&2; exit 1
+fi
+hil_no_wsl_hint "$hil_wsldir/log" || {
+  printf 'absent usbipd.exe still produced a WSL hint\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+# 8) WSL host, usbipd.exe present, but its state output is not parseable JSON:
+#    silent degradation, start proceeds.
+printf 'USBIPD-WMI: garbage output\n' > "$hil_wsldir/garbage.json"
+hil_hint_run "$hil_wsldir/garbage.json" "$hil_wsldir/proc-wsl" "$hil_wsldir/out" "$hil_wsldir/log" || {
+  printf 'start script failed with unparseable usbipd state\n' >&2; exit 1
+}
+hil_no_wsl_hint "$hil_wsldir/log" || {
+  printf 'unparseable usbipd state still produced a WSL hint\n' >&2; cat "$hil_wsldir/log" >&2; exit 1
+}
+
+printf 'start HIL WSL hint tests passed\n'

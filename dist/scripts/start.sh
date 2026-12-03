@@ -653,7 +653,72 @@ fi
 # container points nowhere (rights show as "c---------"), although the
 # device keeps working under the new path on the host.
 DEVICE_ARGS=()
+
+# WSL preflight hint (usbipd-win): under WSL2 the distro has no USB hardware
+# of its own — devices reach it only via usbipd-win ("usbipd bind --busid" once
+# per device from an ELEVATED PowerShell, persistent; "usbipd attach --wsl" per
+# session from a normal PowerShell, lost on Windows reboot, `wsl --shutdown`
+# and replug). Everything downstream (udev rules, bus-dir mount, rootless DAC)
+# works unchanged. When the HIL anchors are missing we probe `usbipd.exe state`
+# over Windows interop (JSON {"Devices":[...]}, fields per
+# Usbipd.Automation/Device.cs; attached = ClientIPAddress set, bound =
+# PersistedGuid set, connected = BusId set — the Is* properties are
+# [JsonIgnore], so we derive them here) and print the one hint that fits the
+# observed state. The same /proc/version probe scripts/install.sh's is_wsl and
+# internal/wsl/wsl.go use; HIL_PROC_VERSION/HIL_USBIPD are test seams
+# (tests/test-start.sh). Missing usbipd.exe/jq or any failure: silent — the
+# generic side-effect notes below already cover those cases.
+HIL_USBIPD="${HIL_USBIPD:-usbipd.exe}"   # test seam
+hil_wsl_hint() {
+  grep -qi microsoft "${HIL_PROC_VERSION:-/proc/version}" 2>/dev/null || return 0
+  [[ -e /dev/scope0 || -d /dev/hil ]] && return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  command -v "$HIL_USBIPD" >/dev/null 2>&1 || return 0
+  local state rows
+  state=$("$HIL_USBIPD" state 2>/dev/null) || return 0
+  rows=$(printf '%s' "$state" | jq -r '
+    (.Devices // [])[] |
+    [ (.ClientIPAddress // ""), (.BusId // ""), (.PersistedGuid // "") ] | join("|")' 2>/dev/null) || return 0
+  local attach_ids=() bind_ids=() ip busid guid
+  local hint_udev=false hint_unplugged=false
+  while IFS='|' read -r ip busid guid; do
+    if [[ -n "$ip" ]]; then
+      hint_udev=true               # attached, but the anchors are still missing
+    elif [[ -n "$busid" && -n "$guid" ]]; then
+      attach_ids+=("$busid")       # shared, but not attached this session
+    elif [[ -n "$busid" ]]; then
+      bind_ids+=("$busid")         # connected, but never shared
+    elif [[ -n "$guid" ]]; then
+      hint_unplugged=true          # shared binding, device not plugged in
+    fi
+  done <<< "$rows"
+  if $hint_udev; then
+    echo "WSL: a USB device is attached to WSL, but /dev/scope0 and /dev/hil are missing." >&2
+    echo "         The udev rules (udev/99-hil.rules) probably ran before the attach:" >&2
+    echo "         run 'sudo udevadm trigger' on the host (or detach + re-attach the device)." >&2
+  fi
+  if [[ ${#attach_ids[@]} -gt 0 ]]; then
+    echo "WSL: shared device(s) not attached this session: ${attach_ids[*]}" >&2
+    echo "         In a normal (non-admin) PowerShell: usbipd attach --wsl --busid <busid>" >&2
+    echo "         (--auto-attach covers replugs; attach is lost on reboot / wsl --shutdown)." >&2
+  fi
+  if [[ ${#bind_ids[@]} -gt 0 ]]; then
+    echo "WSL: connected device(s) not shared: ${bind_ids[*]}" >&2
+    echo "         One-time, in an ELEVATED PowerShell: usbipd bind --busid <busid>" >&2
+  fi
+  if $hint_unplugged; then
+    echo "WSL: a shared device is currently not connected — plug it in (or check the cable)." >&2
+  fi
+  if ! $hint_udev && [[ ${#attach_ids[@]} -eq 0 ]] && [[ ${#bind_ids[@]} -eq 0 ]] && ! $hint_unplugged; then
+    echo "WSL: usbipd-win reports no shared USB devices." >&2
+    echo "         One-time, in an ELEVATED PowerShell: usbipd list && usbipd bind --busid <busid>" >&2
+    echo "         Then, per session (normal PowerShell): usbipd attach --wsl --busid <busid>" >&2
+  fi
+  return 0
+}
+
 if $HIL_MODE; then
+  hil_wsl_hint
 
   # --- PicoScope (libusb-based: libps2000/libps2000a read the
   #     /dev/bus/usb/<Bus>/ directory themselves via readdir and open the

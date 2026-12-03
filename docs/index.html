@@ -269,6 +269,20 @@ Ubuntu/WSL. Auch der Desktop-Shortcut funktioniert: Er wird standardmäßig
  angelegt. Du findest dann <strong>„OC Sandbox.lnk“</strong> im
 Windows-Startmenü – er startet oc-sandbox direkt.</p>
 
+<div class="info">
+  <strong>Optional: Hardware-in-the-Loop (USB) unter WSL.</strong> USB-Geräte
+  (Oszilloskop, Mikrocontroller-Boards) erreichen Ubuntu unter WSL nur über
+  <code>usbipd-win</code>: Einmal pro Gerät in einer <strong>erhöhten</strong> PowerShell
+  <code>usbipd bind --busid &lt;busid&gt;</code> (dauerhaft); pro Sitzung in einer normalen
+  PowerShell <code>usbipd attach --wsl --busid &lt;busid&gt; --auto-attach</code>
+  (Fenster offen lassen). Achtung: <code>wsl --shutdown</code> (oben in 2.2)
+  trennt alle angehängten USB-Geräte – sie müssen danach neu angehängt werden.
+  Die udev-Regeln von oc-sandbox müssen <em>vor</em> dem ersten Anhängen
+  installiert sein (sonst <code>sudo udevadm trigger</code>); alles andere
+  (udev-Regeln, Container-Zugriff) funktioniert unverändert wie unter nativem
+  Linux. Details: README „HIL Mode – Windows (WSL2)“.
+</div>
+
 <h2 id="voraussetzungen-linux">3. Voraussetzungen (Linux)</h2>
 
 <p>Auf <strong>Ubuntu 24.04 bzw. Debian</strong> (ähnliche Distros meist ebenfalls). (Nutzer:innen von WSL
