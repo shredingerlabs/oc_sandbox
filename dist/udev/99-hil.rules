@@ -3,10 +3,18 @@
 #
 # --- Oszilloskop (PicoScope) ----------------------------------------------
 # Bekommt einen stabilen, Vendor/Product-basierten Symlink /dev/scope0.
-# Für Container-Zugriff via libusb wird in start.sh zur Laufzeit das
-# aktuelle Bus-Verzeichnis (/dev/bus/usb/<Bus>/) anhand dieses Symlinks
-# ermittelt und live gemountet. Der Symlink selbst dient nur der
-# Bus-Ermittlung, nicht dem direkten Öffnen aus dem Container.
+# Der Symlink dient in start.sh nur der Bus-Ermittlung, nicht dem
+# direkten Öffnen. Für den Container-Zugriff spiegeln die allgemeinen
+# Regeln weiter unten (ENV{HIL_SCOPE}) den ECHTEN Geräteknoten des Scope
+# nach /dev/hil/usb/<Bus>/<Devnum> (z.B. /dev/hil/usb/007/055, gleiche
+# major:minor wie der Host-Knoten, Gruppe dialout). start.sh bind-mountet
+# dieses Ein-Gerät-Verzeichnis live auf /dev/bus/usb/<Bus>/ im Container —
+# libusb/libps2000 liest den Standardpfad per readdir und findet dort
+# genau den Scope statt des ganzen Busses. Nach Re-Enumerierung (neue
+# Devnum) löscht das REMOVE-Event den alten Knoten, das ADD-Event legt
+# den neuen an: das Verzeichnis-Inode bleibt stabil und der Live-Mount
+# überlebt ohne Container-Neustart (dieselbe Invariante wie /dev/hil).
+# Das Verzeichnis wird NIEMALS gelöscht.
 #
 # --- Serielle Geräte (ttyUSB/ttyACM) --------------------------------------
 # Da diese Geräte flach direkt in /dev/ liegen (keine analoge
@@ -30,9 +38,10 @@
 # einen neuen Knoten + aktualisierten Symlink an, das REMOVE-Event räumt
 # den alten Knoten und verwaiste Symlinks auf.
 #
-# /dev/hil wird in start.sh live per "-v /dev/hil:/dev/hil" gemountet,
-# jede Änderung ist damit sofort im Container sichtbar, ganz ohne
-# Container-Neustart.
+# /dev/hil (inkl. des Spiegelbaums /dev/hil/usb) wird in start.sh live
+# per "-v /dev/hil:/dev/hil" gemountet; das Scope-Verzeichnis wird
+# zusätzlich auf /dev/bus/usb/<Bus>/ gebunden. Jede Änderung ist damit
+# sofort im Container sichtbar, ganz ohne Container-Neustart.
 #
 # Hinweis: Wenn mehrere baugleiche Boards ohne eigene Seriennummer
 # gleichzeitig angeschlossen sind, kollidiert der Vendor/Produkt-Symlink
@@ -50,8 +59,12 @@
 
 # --- PicoScope 2000 series ------------------------------------------------
 # Bus 007 Device 028: ID 0ce9:1007 Pico Technology PicoScope 2000 series PC Oscilloscope
-SUBSYSTEM=="usb", ATTR{idVendor}=="0ce9", ATTR{idProduct}=="1007", \
-    SYMLINK+="scope0", MODE="0660", GROUP="dialout", TAG+="uaccess"
+# DEVTYPE=="usb_device" ist Pflicht: ATTRS{idVendor} matched auch die
+# USB-Interfaces (über den Eltern-Baum), die aber keinen Device-Knoten
+# und kein MAJOR/MINOR haben.
+SUBSYSTEM=="usb", DEVTYPE=="usb_device", ATTR{idVendor}=="0ce9", ATTR{idProduct}=="1007", \
+    SYMLINK+="scope0", MODE="0660", GROUP="dialout", TAG+="uaccess", \
+    ENV{HIL_SCOPE}="1"
 
 # USB-Autosuspend für das PicoScope abschalten. Autosuspend/Power-Management
 # ist eine häufige Ursache für sporadisches Disconnect/Reconnect (= neue
@@ -60,7 +73,31 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="0ce9", ATTR{idProduct}=="1007", \
     TEST=="power/control", ATTR{power/control}="on"
 
 # Falls mehrere Oszis/Geräte-Typen im Einsatz sind, weitere Zeilen mit
-# eigenem SYMLINK (scope1, ...) ergänzen.
+# eigenem SYMLINK (scope1, ...) ergänzen — ENV{HIL_SCOPE}="1" beim
+# Kopieren nicht vergessen, sonst greift der Spiegelbaum nicht.
+
+# Spiegelbaum für alle ENV{HIL_SCOPE}-markierten USB-Geräte: echten
+# Knoten unter /dev/hil/usb/<Bus>/<Devnum> anlegen. BUSNUM/DEVNUM liefert
+# der Kernel im Uevent bereits 3-stellig zero-padded (identisch zur
+# /dev/bus/usb-Namensgebung) — kein printf nötig. Das rm -f deckt den
+# Sonderfall ab, dass eine Devnum nach verpasstem REMOVE von einem
+# anderen Gerät wiederverwendet wurde. Das Verzeichnis bleibt als
+# Inode-Stütze für den Live-Mount bestehen (siehe oben).
+ACTION=="add", ENV{HIL_SCOPE}=="1", \
+    ENV{HIL_USB_NODE}="$env{BUSNUM}/$env{DEVNUM}", \
+    RUN+="/bin/sh -c '\
+        mkdir -p /dev/hil/usb/$env{BUSNUM} && \
+        rm -f /dev/hil/usb/$env{BUSNUM}/$env{DEVNUM} && \
+        mknod /dev/hil/usb/$env{BUSNUM}/$env{DEVNUM} c $env{MAJOR} $env{MINOR} && \
+        chmod 0660 /dev/hil/usb/$env{BUSNUM}/$env{DEVNUM} && \
+        chgrp dialout /dev/hil/usb/$env{BUSNUM}/$env{DEVNUM}'"
+
+# REMOVE: sysfs-Attribute (busnum/devnum) sind da schon weg — der
+# Knotenname kommt aus der bei ADD in der udev-DB gespeicherten ENV.
+# Fehlt sie (z.B. udev war beim Ausstecken down), räumt das rm -f beim
+# nächsten ADD auf. Das Verzeichnis bleibt.
+ACTION=="remove", ENV{HIL_SCOPE}=="1", \
+    RUN+="/bin/sh -c 'rm -f /dev/hil/usb/$env{HIL_USB_NODE}'"
 
 # --- Serielle HIL-Geräte (Arduino/ESP32 etc. über USB) --------------------
 

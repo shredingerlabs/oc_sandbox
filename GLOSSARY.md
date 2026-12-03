@@ -342,6 +342,16 @@ _Avoid_: dictation shortcut, record key.
 The dictation web page the STT member serves on its published loopback port: the browser records audio, posts it to the same member, and shows the transcript with a copy button; pasting into the OpenCode web composer stays manual, because the web client runs only built-in GUI plugins. Opened from the Open Workspace card's mic button — rendered for a running dictation-enabled workspace (stored truth), resolving the member's live published port on click (never persisted, the pair-link pattern) and refusing with a toast when the sidecar is down.
 _Avoid_: STT web UI, recorder page.
 
+### HIL & hardware
+
+**HIL mode**:
+The hardware-in-the-loop workspace mode (recorded as `hil_mode` in the container modes): `start.sh` passes USB oscilloscope and serial MCU devices through to the workspace container — the scope via the USB device mirror, serial devices via the HIL device directory, an onboard UART via a classic device bind. A per-workspace toggle like the dictation toggle, applied on next container start (ADR 0047).
+_Avoid_: hil flag, USB passthrough (reads as the whole USB bus).
+
+**live mount**:
+A host directory bind-mounted into the container whose contents stay live: udev-made changes on the host (new or removed device nodes) are visible inside the running container immediately, without a restart — possible because the mount is pinned to the directory inode, which the udev rules never delete.
+_Avoid_: hotplug mount, dynamic mount.
+
 ### WebUI screens & controls
 
 **WebUI**:

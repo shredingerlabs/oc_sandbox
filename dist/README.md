@@ -319,6 +319,13 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
+The rules create `/dev/scope0` (stable scope symlink), mirror serial MCU nodes
+under `/dev/hil/`, and mirror the scope's device node under
+`/dev/hil/usb/<bus>/<devnum>` — `start.sh` mounts that single-device directory
+onto the container's `/dev/bus/usb/<bus>` (ADR 0047). After updating
+oc-sandbox, re-copy an updated `99-hil.rules`: when the mirror directory is
+missing, `start.sh` warns and leaves the scope unmounted.
+
 ### 2. Build images
 
 ```bash
