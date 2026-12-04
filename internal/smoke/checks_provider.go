@@ -172,7 +172,7 @@ mkdir -p %s
 	if err := json.Unmarshal(mergeRaw, &mergedPlugins); err != nil {
 		p.reasonf("merged plugins not valid: %v", err)
 	} else if len(mergedPlugins.Plugins) != 2 || mergedPlugins.Plugins[0] != "foreign-plugin@9.9.9" ||
-		mergedPlugins.Plugins[1] != "opencode-models-discovery@2.1.0" {
+		mergedPlugins.Plugins[1] != "opencode-models-discovery@2.4.0" {
 		p.reasonf("plugin pin dedupe wrong: %v", mergedPlugins.Plugins)
 	}
 
@@ -566,7 +566,7 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 	}
 	hasDiscovery := false
 	for _, pl := range doc.Plugins {
-		if pl == "opencode-models-discovery@2.1.0" {
+		if pl == "opencode-models-discovery@2.4.0" {
 			hasDiscovery = true
 		}
 	}

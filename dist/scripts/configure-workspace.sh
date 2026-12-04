@@ -433,7 +433,7 @@ cmd_opencode_config() {
   fi
   provider_block=$(PROVIDER_ID="$p_id" PROVIDER_NAME="$name" PROVIDER_ENDPOINT="$endpoint" \
     PROVIDER_CREF="$cred_ref" jq -n '
-    {plugins: ["opencode-models-discovery@2.1.0"],
+    {plugins: ["opencode-models-discovery@2.4.0"],
      providers: {($ENV.PROVIDER_ID): {
        package: "@opencode/ai/providers/openai-compatible",
        name: $ENV.PROVIDER_NAME,
