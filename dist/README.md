@@ -82,7 +82,12 @@ token in `.opencode_data/credentials/<id>` under a slugified provider id; the
 v2-shaped `providers.<id>` section in `opencode.json` references it via
 OpenCode's `{file:...}` substitution. A custom provider (name, endpoint,
 token) is managed in Settings → AI-Provider; replacing existing credentials
-is a Workspace Settings flow.
+is a Workspace Settings flow. The basic OpenCode template keeps the agent's
+tools off these secrets: read denies on the in-container mounts of
+`.git_local/`, `.ssh/`, `.opencode_data/credentials/` and `service.json`,
+plus shell denies on token-printing commands (`gh auth token`,
+`git credential fill`); the config migration seeds the same rules into
+existing workspaces.
 
 There is no start-option choice (ADR-0033): the cards own the access variants.
 Every detached start runs

@@ -62,6 +62,23 @@ jq -e '.permissions | any(.action == "read" and .resource == "*.env" and .effect
   "$root1/.opencode_config/opencode.json" > /dev/null
 jq -e '.permissions | any(.action == "read" and .resource == "*.env.*" and .effect == "deny")' \
   "$root1/.opencode_config/opencode.json" > /dev/null
+# Secret-Deny als Basisregel (alle Projekt-Arten): gemountete Credential-Stores
+# (.git_local, .ssh, Provider-Keys, OpenCode-auth, Service-Passwort) per
+# read-Deny sperren; Shell-Kommandos, die Token ausgeben, per shell-Deny.
+for res in \
+  '/home/dev/.git_local/*' \
+  '/home/dev/.local/share/opencode/credentials/*' \
+  '/home/dev/.local/share/opencode/auth.json' \
+  '/home/dev/.ssh/*' \
+  '/home/dev/.config/opencode/service.json'
+do
+  jq -e --arg r "$res" '.permissions | any(.action == "read" and .resource == $r and .effect == "deny")' \
+    "$root1/.opencode_config/opencode.json" > /dev/null
+done
+for cmd in 'gh auth token *' 'git credential fill *'; do
+  jq -e --arg c "$cmd" '.permissions | any(.action == "shell" and .resource == $c and .effect == "deny")' \
+    "$root1/.opencode_config/opencode.json" > /dev/null
+done
 [[ -f "$root1/.opencode_config/AGENTS.md" ]]
 [[ -d "$root1/.opencode_config/skills" ]]
 [[ -d "$root1/.opencode_data" ]]
@@ -196,8 +213,9 @@ grep -q 'resource: "\*"' "$root_pkm/.opencode_config/agents/researcher.md"
 # opencode.json: default_agent + Basis-Rechte + pkm-Edit-Denies (Rechte-Angleichung)
 oc_json="$root_pkm/.opencode_config/opencode.json"
 [[ "$(jq -r '.default_agent' "$oc_json")" == "wiki" ]]
-# Basis-Rechte wie in anderen Modi: external_directory allows + .env read denies
-[[ "$(jq -r '.permissions | length' "$oc_json")" == 9 ]]
+# Basis-Rechte wie in anderen Modi: external_directory allows + .env/Secret-Denies
+# (7 Basisregeln + 2 .env + 5 external_directory = 14, plus 2 pkm-Edit-Denies)
+[[ "$(jq -r '.permissions | length' "$oc_json")" == 16 ]]
 jq -e '.permissions | any(.action == "external_directory" and .resource == "/home/dev/*" and .effect == "allow")' \
   "$oc_json" > /dev/null
 jq -e '.permissions | any(.action == "read" and .resource == "*.env" and .effect == "deny")' \
@@ -209,10 +227,12 @@ jq -e '.permissions | any(.action == "edit" and .resource == "notes/*" and .effe
   "$oc_json" > /dev/null
 jq -e '.permissions | any(.action == "edit" and .resource == "raw/*" and .effect == "deny")' \
   "$oc_json" > /dev/null
-# Alte Sperren entfallen: globales edit-Deny, Wiki-Regeln, Shell-Regeln, ask-all
+# Alte Sperren entfallen: globales edit-Deny, Wiki-Regeln, Shell-ask-all; die
 jq -e 'all(.permissions[]; .action != "edit" or .resource != "*")' "$oc_json" > /dev/null
 jq -e 'all(.permissions[]; .resource != "wiki/*")' "$oc_json" > /dev/null
-jq -e 'all(.permissions[]; .action != "shell")' "$oc_json" > /dev/null
+# Alte Sperren entfallen: globales edit-Deny, Wiki-Regeln, Shell-ask-all; die
+# Shell-Regeln aus dem Basis-Seed sind reine Token-Denies
+jq -e 'all(.permissions[]; .action != "shell" or .effect == "deny")' "$oc_json" > /dev/null
 jq -e 'all(.permissions[]; .action != "external_directory" or .resource != "*" or .effect != "ask")' \
   "$oc_json" > /dev/null
 # Basis-Seed bleibt erhalten

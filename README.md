@@ -566,6 +566,11 @@ echo "$(id -un):20:1" | sudo tee -a /etc/subgid
 - `--cap-drop=ALL` + `no-new-privileges`
 - Workspace-root structure strictly separates code (`workspace/`) from secrets
   (`.ssh_local/`, `.opencode_data/`, `.git_local/`)
+- OpenCode deny rules keep the agent's tools off those secrets: read denies on
+  the in-container credential mounts (`.git_local/`, `.ssh/`, provider keys,
+  OpenCode auth, `service.json`) and shell denies on token-printing commands
+  (`gh auth token`, `git credential fill`); an accident guard seeded to
+  existing workspaces by the config migration, not an exfiltration boundary
 - Per-workspace git keys, git identity, and OpenCode login without script edits
 - SSH-key and git-credential permissions are checked at start
 - Optional network egress via proxy allowlist (the WebUI's Settings → Proxy,

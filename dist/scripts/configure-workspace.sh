@@ -105,7 +105,10 @@ credential_file_ref() {
 # seeded with the idle-eviction override (experimental.location_idle_timeout:
 # false), each existing modelsDiscovery section with the slow-discovery
 # self-heal (timeoutMs: 15000), and the CBM MCP server with HOME=/home/dev,
-# all absent-key-only so a user's own value wins. Idempotent: the config is
+# plus the secret-deny permission rules (read denies on the in-container
+# mounts of the credential stores, shell denies on token-printing commands —
+# docs/research/credential-broker-member.md, "cheap mitigations"), all
+# absent-key-only so a user's own value wins. Idempotent: the config is
 # only rewritten when its content changes.
 migrate_opencode_config() {
   local workspace_path="$1"
@@ -183,7 +186,18 @@ migrate_opencode_config() {
           and (((.mcp.servers["codebase-memory-mcp"] | has("environment") | not)
                 or .mcp.servers["codebase-memory-mcp"].environment == null))
          then .mcp.servers["codebase-memory-mcp"].environment = {HOME: "/home/dev"}
-         else . end)') || die "Seeding the config overrides into opencode.json failed"
+         else . end)
+      | (. as $doc | .permissions = (($doc.permissions // []) + ([
+          {action: "read",  resource: "/home/dev/.git_local/*",                        effect: "deny"},
+          {action: "read",  resource: "/home/dev/.local/share/opencode/credentials/*", effect: "deny"},
+          {action: "read",  resource: "/home/dev/.local/share/opencode/auth.json",     effect: "deny"},
+          {action: "read",  resource: "/home/dev/.ssh/*",                              effect: "deny"},
+          {action: "read",  resource: "/home/dev/.config/opencode/service.json",        effect: "deny"},
+          {action: "shell", resource: "gh auth token *",                                effect: "deny"},
+          {action: "shell", resource: "git credential fill *",                          effect: "deny"}
+        ]
+        | map(select(. as $r |
+            (($doc.permissions // []) | any(.action == $r.action and .resource == $r.resource)) | not)))))') || die "Seeding the config overrides into opencode.json failed"
   fi
 
   # Credential extraction: legacy auth.json {id: {type: "api", key}} moves

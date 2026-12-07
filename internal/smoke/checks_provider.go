@@ -243,12 +243,30 @@ mkdir -p %s
 		p.reasonf("migrated opencode.json not valid: %v", err)
 	} else {
 		wantPerms := []string{"/tmp/*", "/home/dev/*", "/opt/tool/*"}
-		if len(migDoc.Permissions) != len(wantPerms) {
-			p.reasonf("migrated permissions count %d, want %d", len(migDoc.Permissions), len(wantPerms))
+		// The secret-deny seed rides every migration (read denies on the
+		// mounted credential stores, shell denies on token-printing
+		// commands — see the migrate_opencode_config header).
+		wantSeeds := []struct{ action, resource string }{
+			{"read", "/home/dev/.git_local/*"},
+			{"read", "/home/dev/.local/share/opencode/credentials/*"},
+			{"read", "/home/dev/.local/share/opencode/auth.json"},
+			{"read", "/home/dev/.ssh/*"},
+			{"read", "/home/dev/.config/opencode/service.json"},
+			{"shell", "gh auth token *"},
+			{"shell", "git credential fill *"},
+		}
+		if len(migDoc.Permissions) != len(wantPerms)+len(wantSeeds) {
+			p.reasonf("migrated permissions count %d, want %d", len(migDoc.Permissions), len(wantPerms)+len(wantSeeds))
 		}
 		for i, r := range migDoc.Permissions {
-			if r.Action != "external_directory" || r.Effect != "allow" || (i < len(wantPerms) && r.Resource != wantPerms[i]) {
-				p.reasonf("migrated permission rule %d wrong: %+v", i, r)
+			if i < len(wantPerms) {
+				if r.Action != "external_directory" || r.Effect != "allow" || r.Resource != wantPerms[i] {
+					p.reasonf("migrated permission rule %d wrong: %+v", i, r)
+				}
+			} else if j := i - len(wantPerms); j < len(wantSeeds) {
+				if r.Action != wantSeeds[j].action || r.Effect != "deny" || r.Resource != wantSeeds[j].resource {
+					p.reasonf("seeded permission rule %d wrong: %+v", i, r)
+				}
 			}
 		}
 		srv, ok := migDoc.MCP.Servers["codebase-memory-mcp"]

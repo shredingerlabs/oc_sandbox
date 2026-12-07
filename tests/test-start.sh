@@ -375,7 +375,14 @@ if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --d
 fi
 cfg="$test_home/.opencode_config/opencode.json"
 jq -e '.mcp.servers["codebase-memory-mcp"].command == ["cbm"]' "$cfg" > /dev/null
-jq -e '.permissions == [{action:"external_directory",resource:"/tmp/*",effect:"allow"}]' "$cfg" > /dev/null
+jq -e '.permissions == [{action:"external_directory",resource:"/tmp/*",effect:"allow"},
+  {action:"read",resource:"/home/dev/.git_local/*",effect:"deny"},
+  {action:"read",resource:"/home/dev/.local/share/opencode/credentials/*",effect:"deny"},
+  {action:"read",resource:"/home/dev/.local/share/opencode/auth.json",effect:"deny"},
+  {action:"read",resource:"/home/dev/.ssh/*",effect:"deny"},
+  {action:"read",resource:"/home/dev/.config/opencode/service.json",effect:"deny"},
+  {action:"shell",resource:"gh auth token *",effect:"deny"},
+  {action:"shell",resource:"git credential fill *",effect:"deny"}]' "$cfg" > /dev/null
 jq -e '.plugins == ["opencode-models-discovery@1.5.3"]' "$cfg" > /dev/null
 jq -e '.providers.legacy.package == "@opencode/ai/providers/openai-compatible"' "$cfg" > /dev/null
 jq -e '.providers.legacy.settings.baseURL == "https://l.example.com/v1"' "$cfg" > /dev/null
@@ -407,6 +414,12 @@ jq '.mcp.servers["codebase-memory-mcp"].environment = {"HOME":"/opt/userhome"}' 
   && mv "$cfg.tmp" "$cfg"
 bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1
 jq -e '.mcp.servers["codebase-memory-mcp"].environment.HOME == "/opt/userhome"' "$cfg" > /dev/null
+# Secret-Deny-Seed, absent-rule-only: eine eigene Regel (gleiche Action und
+# Resource, beliebiger Effect) bleibt unangetastet, fehlende werden ergänzt.
+jq '.permissions[1].effect = "ask"' "$cfg" > "$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1
+jq -e '.permissions[1] == {action:"read",resource:"/home/dev/.git_local/*",effect:"ask"}' "$cfg" > /dev/null
+jq -e '.permissions | length == 8' "$cfg" > /dev/null
 printf 'start v2 config migration tests passed\n'
 
 # --- search_mode (ADR 0026) ------------------------------------------------------
