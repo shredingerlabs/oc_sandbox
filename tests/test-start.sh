@@ -69,6 +69,14 @@ fi
 [[ -e "$test_home/workspace/.git" ]]
 [[ "$(git -C "$test_home/workspace" rev-parse --is-inside-work-tree 2>/dev/null)" == "true" ]]
 
+# Pi AI-provider mirror (#219), ungated default: the fixture workspace's
+# set has no pi-agent → no .pi_data dir, no Pi agent-dir mount line.
+[[ ! -e "$test_home/.pi_data" ]]
+if grep -q -- '/.pi_data:/home/dev/.pi/agent' "$PODMAN_LOG"; then
+  printf 'a non-Pi start grew a .pi_data mount\n' >&2
+  exit 1
+fi
+
 printf 'start networking and CBM port tests passed\n'
 
 : > "$PODMAN_LOG"
@@ -421,6 +429,69 @@ bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach
 jq -e '.permissions[1] == {action:"read",resource:"/home/dev/.git_local/*",effect:"ask"}' "$cfg" > /dev/null
 jq -e '.permissions | length == 8' "$cfg" > /dev/null
 printf 'start v2 config migration tests passed\n'
+
+# --- Pi AI-provider mirror (#219) ------------------------------------------------
+# pi-agent in the resolved set: .pi_data is created (infra-dir style) and
+# mounted as Pi's agent dir, and the config mirror is seeded by a REAL
+# configure-workspace.sh run — the persisted models.json plus the mount
+# line are the "config survives container re-creation" assertion (no
+# container needed). The provider endpoint is unreachable: the start
+# still succeeds and the first seed keeps the empty model list.
+pi_root="$test_home/pi-root"
+mkdir -p "$pi_root/workspace" "$pi_root/.opencode_config" "$pi_root/.opencode_data/credentials" \
+  "$pi_root/.ssh_local" "$pi_root/.git_local" "$pi_root/.cbm_cache" "$pi_root/.bash_local"
+printf '%s' '{"toolchains": ["pi-agent"]}' > "$pi_root/.opencode_config/sandbox_config.json"
+printf '%s' '{"providers":{"piws":{"name":"Pi WS","settings":{"baseURL":"http://127.0.0.1:1/v1"}}}}' \
+  > "$pi_root/.opencode_config/opencode.json"
+printf 'pi-token\n' > "$pi_root/.opencode_data/credentials/piws"
+chmod 600 "$pi_root/.opencode_data/credentials/piws"
+
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (pi-agent set, unreachable provider)\n' >&2
+  exit 1
+fi
+pi_models="$pi_root/.pi_data/models.json"
+pi_mount_check() {
+  local run_line
+  run_line="$(grep -m1 -- '--rm -d --name opencode-sandbox-' "$PODMAN_LOG")"
+  if ! grep -q -- "-v ${pi_root}/.pi_data:/home/dev/.pi/agent:Z" <<<"$run_line"; then
+    printf 'pi-gated start did not mount .pi_data as the Pi agent dir: %s\n' "$run_line" >&2
+    exit 1
+  fi
+}
+pi_mount_check
+[[ -d "$pi_root/.pi_data" ]]
+jq -e '.providers.piws.baseUrl == "http://127.0.0.1:1/v1"' "$pi_models" >/dev/null
+jq -e '.providers.piws.api == "openai-completions"' "$pi_models" >/dev/null
+jq -e '.providers.piws.apiKey == "!cat /home/dev/.local/share/opencode/credentials/piws"' "$pi_models" >/dev/null
+jq -e '.providers.piws.models == []' "$pi_models" >/dev/null
+
+# Re-creation: every start re-seeds idempotently and keeps the mount —
+# the persisted file survives without re-entry.
+pi_models_before="$(cat "$pi_models")"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (pi-agent re-creation start)\n' >&2
+  exit 1
+fi
+pi_mount_check
+[[ "$(cat "$pi_models")" == "$pi_models_before" ]]
+
+# Deselecting pi-agent removes the mount on the next start (the dir may
+# stay — nothing mounts it).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains "" --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (deselected pi-agent)\n' >&2
+  exit 1
+fi
+deselected_run_line="$(grep -m1 -- '--rm -d --name opencode-sandbox-' "$PODMAN_LOG")"
+if grep -q -- '/.pi_data:/home/dev/.pi/agent' <<<"$deselected_run_line"; then
+  printf 'a deselected Pi workspace kept the .pi_data mount: %s\n' "$deselected_run_line" >&2
+  exit 1
+fi
+
+printf 'start pi-config mirror tests passed\n'
 
 # --- search_mode (ADR 0026) ------------------------------------------------------
 # websearch (Default): Exa/Parallel-Env gesetzt, opencode.json-Seed unangetastet.

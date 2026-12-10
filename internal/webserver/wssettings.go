@@ -705,6 +705,21 @@ func vcsCredScriptArgs(kind, token, host, root string, replace bool) []string {
 	return args
 }
 
+// piInStoredSet reads the workspace's stored toolchain set (sandboxcfg's
+// bash-fallback semantics: the toolchains key, else the legacy
+// container_edition expanded via the manifest bundle map) and reports
+// whether pi-agent is a member — the same gating condition that keeps
+// the .pi_data mount off non-Pi workspaces (#219). A legacy edition can
+// never carry pi-agent (it joins no shipped bundle); an unreadable
+// config reads as non-Pi.
+func piInStoredSet(s *Server, root string) bool {
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), s.toolchainsRoot())
+	if err != nil {
+		return false
+	}
+	return slices.Contains(cfg.Toolchains, "pi-agent")
+}
+
 // handleWsProvidersPost serves POST /workspaces/{name}/providers (§9:
 // {add|edit|remove}) — the AI-Provider row's entry management, the TUI
 // pane's flows carried 1:1 onto the queue (workspacesettings parity):
@@ -850,6 +865,15 @@ func (s *Server) handleWsProvidersPost(w http.ResponseWriter, r *http.Request) {
 			for _, args := range steps {
 				if err := runScriptStep(s.runner(), s.deps.ConfigureScript, args, emit); err != nil {
 					return err
+				}
+			}
+			// Pi mirror re-seed (#219): a provider change on a Pi
+			// workspace (pi-agent in the stored set) mirrors into
+			// .pi_data/models.json; a failed seed never fails the
+			// provider change — it retries on the next container start.
+			if piInStoredSet(s, root) {
+				if err := runScriptStep(s.runner(), s.deps.ConfigureScript, []string{"pi-config", root}, emit); err != nil {
+					emit("Warning: seeding the Pi config mirror failed — it retries on the next start.")
 				}
 			}
 			return nil

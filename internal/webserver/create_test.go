@@ -1195,6 +1195,75 @@ func TestCreateChainCredentialOrder(t *testing.T) {
 	}
 }
 
+// The Pi config mirror (#219): a workspace created with pi-agent in the
+// posted selection re-seeds the .pi_data mirror right after the
+// OpenCode config write — one extra configure-workspace.sh step whose
+// failure never fails the chain (the seeder retries on the next
+// container start). A selection without pi-agent runs no Pi step (the
+// credential-order vectors above stay exactly as pinned).
+func TestCreateChainSeedsPiMirror(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	if err := os.WriteFile(filepath.Join(tcRootOf(f.home), "recipes", "pi-agent.Dockerfile"),
+		[]byte(tcRecipeFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sse := sseReader(t, f.s)
+
+	vals := f.blankForm()
+	vals["toolchain"] = []string{"pi-agent"}
+	f.confirm(t, vals)
+	if state, lines := waitDone(t, sse); state != "done" {
+		t.Fatalf("chain state = %s (%v)", state, lines)
+	}
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	var pi bool
+	for _, c := range bashCalls(f) {
+		if equalArgs(c, []string{f.s.deps.ConfigureScript, "pi-config", root}) {
+			pi = true
+		}
+	}
+	if !pi {
+		t.Fatalf("a pi-agent selection must re-seed the Pi mirror:\n%v", bashCalls(f))
+	}
+
+	// The seeder's failure never fails the chain — the workspace is
+	// still created and registered, the mirror retries on the next start.
+	f2 := newCreateFixture(t, func(name string, args []string) (string, error) {
+		if name == "bash" && len(args) > 1 && args[1] == "pi-config" {
+			return "seed boom\n", errors.New("exit status 1")
+		}
+		return "", nil
+	})
+	if err := os.WriteFile(filepath.Join(tcRootOf(f2.home), "recipes", "pi-agent.Dockerfile"),
+		[]byte(tcRecipeFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sse2 := sseReader(t, f2.s)
+	vals = f2.blankForm()
+	vals["toolchain"] = []string{"pi-agent"}
+	f2.confirm(t, vals)
+	if state, lines := waitDone(t, sse2); state != "done" {
+		t.Fatalf("chain state = %s (%v)", state, lines)
+	}
+	reg := &registry.Registry{Home: f2.home}
+	if _, err := reg.ByName("demo"); err != nil {
+		t.Fatalf("a failed mirror seed must not fail the workspace: %v", err)
+	}
+
+	// A selection without pi-agent runs no Pi step.
+	f3 := newCreateFixture(t, imageExistsScript(true))
+	sse3 := sseReader(t, f3.s)
+	f3.confirm(t, f3.blankForm())
+	if state, _ := waitDone(t, sse3); state != "done" {
+		t.Fatalf("chain state = %s", state)
+	}
+	for _, c := range bashCalls(f3) {
+		if slices.Contains(c, "pi-config") {
+			t.Fatalf("a non-Pi selection must not run the Pi seeder: %v", c)
+		}
+	}
+}
+
 func equalArgs(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

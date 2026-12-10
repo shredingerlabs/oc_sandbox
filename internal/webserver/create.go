@@ -951,6 +951,17 @@ func (c *createChain) runSteps(s *Server, emit func(string)) error {
 		}
 	}
 
+	// Pi config mirror (#219): a workspace created with pi-agent in the
+	// selection re-seeds .pi_data right after the OpenCode config write
+	// (the seeder self-gates on the stored toolchain set). Its failure
+	// never fails the chain — the mirror retries on the next container
+	// start.
+	if slices.Contains(c.toolchains, "pi-agent") {
+		if err := runScript(s.deps.ConfigureScript, "pi-config", c.root); err != nil {
+			emit("Warning: seeding the Pi config mirror failed — it retries on the next start.")
+		}
+	}
+
 	// the registry write (missing workspaces.json seeds once)
 	reg := s.registry()
 	req := registry.AddRequest{

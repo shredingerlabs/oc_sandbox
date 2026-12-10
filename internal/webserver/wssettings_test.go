@@ -1106,6 +1106,109 @@ func TestWsProvidersAddFresh(t *testing.T) {
 	}
 }
 
+// The Pi mirror re-seed (#219): provider add/edit/remove on a Pi
+// workspace (pi-agent in the stored set) appends one configure-workspace.sh
+// pi-config step — the mirror tracks the OpenCode side. The step's
+// failure never fails the provider change (the seeder retries on the
+// next container start). A non-Pi workspace runs no Pi step (the
+// vectors above stay exactly as pinned).
+func TestWsProvidersPostSeedsPiMirror(t *testing.T) {
+	seedPi := func(t *testing.T, fx createFixture, root string) {
+		t.Helper()
+		seedToolchainsConfig(t, root, []string{"pi-agent"}, nil)
+		seedProviderEntry(t, root, "gwdg-saia", "GWDG", "https://old/v1", "storedtok")
+	}
+
+	// add: ai-provider → opencode-config → pi-config.
+	fx := newCreateFixture(t, func(name string, args []string) (string, error) {
+		return "provider configured\n", nil
+	})
+	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
+	seedPi(t, fx, root)
+	resp := postForm(t, fx.s.URL()+"workspaces/alpha/providers", map[string]string{
+		"action": "add", "name": "Solo", "endpoint": "https://x/v1", "token": "tok123",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("add status = %d:\n%s", resp.StatusCode, body(t, resp))
+	}
+	waitForNoOp(t, fx)
+	var steps [][]string
+	for _, c := range fx.fake.Snapshot() {
+		if c.Name == "bash" && strings.HasSuffix(c.Args[0], "configure-workspace.sh") {
+			steps = append(steps, c.Args[1:])
+		}
+	}
+	if len(steps) != 3 ||
+		!slices.Equal(steps[2], []string{"pi-config", root}) {
+		t.Fatalf("the add flow must append the Pi seeder step:\n%v", steps)
+	}
+
+	// remove: ai-provider-remove → pi-config (the removed provider's
+	// mirror entry disappears on the seeder run).
+	fx2 := newCreateFixture(t, func(name string, args []string) (string, error) {
+		return "provider configured\n", nil
+	})
+	root2 := seedWorkspace(t, fx2.home, "alpha", "swdev", nil)
+	seedPi(t, fx2, root2)
+	resp = postForm(t, fx2.s.URL()+"workspaces/alpha/providers", map[string]string{
+		"action": "remove", "orig": "gwdg-saia",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("remove status = %d:\n%s", resp.StatusCode, body(t, resp))
+	}
+	waitForNoOp(t, fx2)
+	var removed bool
+	for _, c := range fx2.fake.Snapshot() {
+		if c.Name == "bash" && slices.Equal(c.Args[1:], []string{"pi-config", root2}) {
+			removed = true
+		}
+	}
+	if !removed {
+		t.Fatalf("the remove flow must append the Pi seeder step:\n%v", fx2.fake.Snapshot())
+	}
+
+	// A failing seeder never fails the op (non-blocking #219).
+	fx3 := newCreateFixture(t, func(name string, args []string) (string, error) {
+		if name == "bash" && len(args) > 1 && args[1] == "pi-config" {
+			return "seed boom\n", errors.New("exit status 1")
+		}
+		return "provider configured\n", nil
+	})
+	root3 := seedWorkspace(t, fx3.home, "alpha", "swdev", nil)
+	seedPi(t, fx3, root3)
+	resp = postForm(t, fx3.s.URL()+"workspaces/alpha/providers", map[string]string{
+		"action": "add", "name": "Solo", "endpoint": "https://x/v1", "token": "tok123",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("add status = %d:\n%s", resp.StatusCode, body(t, resp))
+	}
+	waitForNoOp(t, fx3)
+	doc := body(t, get(t, fx3.s.URL()+"workspaces/alpha/settings"))
+	if strings.Contains(doc, `form-error" role="alert">seed boom`) {
+		t.Fatalf("a failed mirror seed must not surface as the provider flow's refusal:\n%s", doc)
+	}
+
+	// A non-Pi workspace (the swdev seed above without the toolchains
+	// overwrite) runs no Pi step.
+	fx4 := newCreateFixture(t, func(name string, args []string) (string, error) {
+		return "provider configured\n", nil
+	})
+	root4 := seedWorkspace(t, fx4.home, "alpha", "swdev", nil)
+	seedProviderEntry(t, root4, "gwdg-saia", "GWDG", "https://old/v1", "storedtok")
+	resp = postForm(t, fx4.s.URL()+"workspaces/alpha/providers", map[string]string{
+		"action": "add", "name": "Solo", "endpoint": "https://x/v1", "token": "tok123",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("add status = %d:\n%s", resp.StatusCode, body(t, resp))
+	}
+	waitForNoOp(t, fx4)
+	for _, c := range fx4.fake.Snapshot() {
+		if c.Name == "bash" && slices.Contains(c.Args, "pi-config") {
+			t.Fatalf("a non-Pi workspace must not run the Pi seeder: %v", c.Args)
+		}
+	}
+}
+
 // A token-optional edit: saving an entry without a typed token merges
 // the endpoint/name only — the stored credential stays untouched.
 func TestWsProvidersEditTokenOptional(t *testing.T) {

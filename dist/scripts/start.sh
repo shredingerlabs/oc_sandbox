@@ -288,9 +288,21 @@ SSH_DIR="${WORKSPACE_ROOT}/.ssh_local"
 GIT_DIR="${WORKSPACE_ROOT}/.git_local"
 CBM_DIR="${WORKSPACE_ROOT}/.cbm_cache"
 BASH_DIR="${WORKSPACE_ROOT}/.bash_local"
+# Pi's agent dir (#219): only a Pi workspace (pi-agent in the resolved
+# set) gets the persistent mirror dir + mount — the ungated default
+# stays untouched.
+PI_DIR="${WORKSPACE_ROOT}/.pi_data"
 
 mkdir -p "$WORKSPACE_DIR" "$CONFIG_DIR" "$DATA_DIR" "$DATA_DIR/cache/opencode" "$SSH_DIR" "$GIT_DIR" "$GIT_DIR/gh-cli" "$GIT_DIR/glab-cli" "$CBM_DIR"
 chmod 700 "$SSH_DIR" "$GIT_DIR"
+
+PI_MOUNT_ARGS=()
+for _id in "${TOOLCHAIN_IDS[@]}"; do
+  if [[ "$_id" == "pi-agent" ]]; then
+    mkdir -p "$PI_DIR"
+    PI_MOUNT_ARGS=(-v "${PI_DIR}:/home/dev/.pi/agent:Z")
+  fi
+done
 
 # OpenCode web needs a git repo as worktree: without .git in workspace/
 # opencode falls back to the "global" project with worktree "/" (web UI:
@@ -385,6 +397,14 @@ if [[ -f "${CONFIG_DIR}/opencode.json" ]] && command -v jq >/dev/null 2>&1; then
   # block the start.
   bash "${SCRIPT_DIR}/configure-workspace.sh" search-mode "$WORKSPACE_ROOT" --mode "$SEARCH_MODE" ||
     echo "Warning: applying search-mode to opencode.json failed — it retries on the next start." >&2
+  # Pi config mirror (#219): seed .pi_data/models.json when the resolved
+  # set contains pi-agent — the same condition that gates the agent-dir
+  # mount. Same pattern as above: idempotent; a failure does not block
+  # the start (the seeder retries on the next start).
+  if ((${#PI_MOUNT_ARGS[@]} > 0)); then
+    bash "${SCRIPT_DIR}/configure-workspace.sh" pi-config "$WORKSPACE_ROOT" ||
+      echo "Warning: seeding the Pi config mirror failed — it retries on the next start." >&2
+  fi
 fi
 
 # --- Dictation seeding (every start, idempotent) --------------------------------
@@ -1060,6 +1080,7 @@ podman run --rm "${RUN_MODE[@]}" \
   -v "${GIT_DIR}:/home/dev/.git_local:Z" \
   -v "${CBM_DIR}:/home/dev/.cache/codebase-memory-mcp:Z" \
   -v "${BASH_DIR}/bash_profile:/home/dev/.bash_profile:Z" \
+  "${PI_MOUNT_ARGS[@]}" \
   "$IMAGE" "${CONTAINER_COMMAND[@]}"
 
 # Detached starts must not report success before the v2 service has loaded
