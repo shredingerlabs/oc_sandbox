@@ -28,9 +28,11 @@ import (
 func checkWebUIWorkspaces(home, root string) Item {
 	p := newPhase("A13", "Open Workspace screen: cards, ?q= filter, start chain with Container-center reuse, taskmgr queue semantics (one-at-a-time per workspace), fresh pair link, access variants + headless fallback, display_mode default + persistence, favorite toggle round-trip (#153, #175)")
 
-	// Fixture install: two workspaces with distinct sandbox configs.
+	// Fixture install: two workspaces with distinct sandbox configs,
+	// plus a stored-toolchains workspace carrying pi-agent (#218).
 	rootA := seedWSFixture(home, "mural", "swdev", []string{}, "web")
 	rootB := seedWSFixture(home, "lab", "web", []string{"hil_mode"}, "console")
+	rootC := seedWSFixtureToolchains(home, "pier", []string{"cpp", "go", "pi-agent"})
 
 	var mu sync.Mutex
 	bashArgs := [][]string{} // full start.sh invocation vectors
@@ -162,6 +164,36 @@ func checkWebUIWorkspaces(home, root string) Item {
 		}
 	}
 
+	// Pi start variant (#218): the workspace whose stored toolchain set
+	// carries pi-agent renders the ghost Advanced-only Pi button in the
+	// Web · OpenCode · Pi · Console order; the swdev/web seeds never do.
+	_, pbody := get(s.URL() + "workspaces")
+	cardSlice := func(doc, ws string) string {
+		i := strings.Index(doc, `data-ws="`+ws+`"`)
+		if i < 0 {
+			return ""
+		}
+		card := doc[i:]
+		if end := strings.Index(card, "<article"); end >= 0 {
+			card = card[:end]
+		}
+		return card
+	}
+	pier := cardSlice(pbody, "pier")
+	iWeb := strings.Index(pier, `data-act="web"`)
+	iOC := strings.Index(pier, `data-act="opencode"`)
+	iPi := strings.Index(pier, `data-act="pi"`)
+	iCs := strings.Index(pier, `data-act="console"`)
+	if iWeb < 0 || iOC < 0 || iPi < 0 || iCs < 0 || !(iWeb < iOC && iOC < iPi && iPi < iCs) {
+		p.reasonf("pier card must read Web · OpenCode · Pi · Console:\n%s", pier)
+	}
+	if !strings.Contains(pier, `data-act="pi" data-advanced-only`) {
+		p.reasonf("pier card's Pi button must be advanced-gated and ghost:\n%s", pier)
+	}
+	if mural := cardSlice(pbody, "mural"); strings.Contains(mural, `data-act="pi"`) {
+		p.reasonf("swdev workspace must not render the Pi button:\n%s", mural)
+	}
+
 	// Server-side ?q= filtering.
 	_, qbody := get(s.URL() + "workspaces?q=mur")
 	if !strings.Contains(qbody, `data-ws="mural"`) || strings.Contains(qbody, `data-ws="lab"`) {
@@ -236,6 +268,23 @@ func checkWebUIWorkspaces(home, root string) Item {
 	_, hbody := post(s.URL()+"workspaces/lab/access", map[string]string{"variant": "console"})
 	if !strings.Contains(hbody, `"opened":false`) || !strings.Contains(hbody, `"command":"podman exec -it --user dev opencode-sandbox-`) {
 		p.reasonf("headless fallback sidecar = %s", hbody)
+	}
+	headless.on = false
+
+	// Access pi (#218): spawns the host terminal with the exact Pi
+	// exec; the headless fallback mirrors the copyable command.
+	_, pabody := post(s.URL()+"workspaces/pier/access", map[string]string{"variant": "pi"})
+	wantPiCmd := `"command":"podman exec -it --user dev opencode-sandbox-` + registry.ContainerIdentity(rootC) + ` pi"`
+	if !strings.Contains(pabody, `"opened":true`) || !strings.Contains(pabody, wantPiCmd) {
+		p.reasonf("pi access sidecar = %s", pabody)
+	}
+	if !strings.HasSuffix(spawned, " pi") {
+		p.reasonf("terminal spawn = %q, want the pi exec", spawned)
+	}
+	headless.on = true
+	_, phbody := post(s.URL()+"workspaces/pier/access", map[string]string{"variant": "pi"})
+	if !strings.Contains(phbody, `"opened":false`) || !strings.Contains(phbody, wantPiCmd) {
+		p.reasonf("pi headless fallback sidecar = %s", phbody)
 	}
 	headless.on = false
 
@@ -344,6 +393,48 @@ func seedWSFixture(home, name, edition string, modes []string, startOption strin
   "container_edition": "` + edition + `",
   "container_modes": ` + quoted(modes) + `,
   "start_option": "` + startOption + `",
+  "cbm_auto_index": true,
+  "cbm_auto_watch": true,
+  "ai_provider": "none",
+  "workspace_source": "empty",
+  "repo_url": "",
+  "search_mode": "searxng",
+  "use_stt": true,
+  "setup_clone_complete": false,
+  "setup_cbm_complete": false,
+  "setup_skills_complete": false,
+  "setup_complete": false,
+  "version": "2.0"
+}`
+	if err := os.WriteFile(sandboxcfg.Path(root), []byte(cfg), 0o644); err != nil {
+		return ""
+	}
+	return root
+}
+
+// seedWSFixtureToolchains mirrors seedWSFixture in the NEW world: the
+// config carries the stored `toolchains` key (sandboxcfg readSelection
+// resolves it directly — no edition map needed), used for the Pi
+// variant's fixture (#218).
+func seedWSFixtureToolchains(home, name string, toolchains []string) string {
+	root := filepath.Join(home, "workspaces", name)
+	if err := os.MkdirAll(filepath.Join(root, ".opencode_config"), 0o755); err != nil {
+		return ""
+	}
+	reg := &registry.Registry{Home: home}
+	_ = reg.CreateWorkspacesFile()
+	_ = reg.AddWorkspace(registry.AddRequest{Name: name, Path: root})
+	quoted := func(ss []string) string {
+		out := make([]string, len(ss))
+		for i, s := range ss {
+			out[i] = `"` + s + `"`
+		}
+		return "[" + strings.Join(out, ", ") + "]"
+	}
+	cfg := `{
+  "toolchains": ` + quoted(toolchains) + `,
+  "container_modes": [],
+  "start_option": "web",
   "cbm_auto_index": true,
   "cbm_auto_watch": true,
   "ai_provider": "none",

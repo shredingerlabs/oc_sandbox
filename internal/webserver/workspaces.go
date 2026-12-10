@@ -128,6 +128,7 @@ type cardView struct {
 	Running    bool   // registry container_status "running"
 	Stt        bool   // mic button: a running dictation-enabled workspace (stored truth; the click resolves the live port)
 	LastUsed   string // relative date ("2h ago"), "never used" when unset
+	Pi         bool   // Pi start button: the stored toolchain set carries pi-agent (#218)
 	Advanced   bool   // display mode: reveals the stored value chips
 	Busy       bool   // an op is queued/running for this workspace
 	Favorite   bool   // star glyph truth (#174): stored registry favorite flag
@@ -209,6 +210,7 @@ var wsTemplate = template.Must(template.New("ws").
   <div class="acts">
     <button class="btn" data-act="web"{{if .SetupPending}} disabled title="refused — first-run setup session pending"{{else}} title="OpenCode web — fresh pair link in a new tab"{{end}}>Web</button>
     <button class="btn ghost" data-act="opencode" data-advanced-only{{if .SetupPending}} disabled title="refused — first-run setup session pending"{{else}} title="OpenCode TUI in a host terminal window"{{end}}>OpenCode</button>
+    {{if .Pi}}<button class="btn ghost" data-act="pi" data-advanced-only{{if .SetupPending}} disabled title="refused — first-run setup session pending"{{else}} title="Pi TUI in a host terminal window"{{end}}>Pi</button>{{end}}
     <button class="btn ghost" data-act="console" data-advanced-only{{if .SetupPending}} disabled title="refused — first-run setup session pending"{{else}} title="console session in a host terminal window"{{end}}>Console</button>
   </div>
   <div class="confirms"></div>
@@ -345,6 +347,7 @@ func (s *Server) cardFor(e registry.Workspace, mode string) cardView {
 	c.Proxy = cfg.UseProxy
 	c.SearchMode = cfg.SearchMode
 	c.Stt = c.Running && cfg.UseStt
+	c.Pi = cfg.Resolved && slices.Contains(cfg.Toolchains, "pi-agent") // #218: the Pi button rides the stored set
 	c.SetupRetry = !cfg.SetupComplete && !hasSession // recovery actions reappear (§11)
 	return c
 }

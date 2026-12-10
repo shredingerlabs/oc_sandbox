@@ -35,6 +35,29 @@ func TestFrontendOpenScreenWiring(t *testing.T) {
 	}
 }
 
+// The Pi start variant's frontend wiring (#218): the card click
+// whitelist admits data-act="pi" (it rides the generic terminal-variant
+// chainStart → accessVariant path), the mismatch sidecar is
+// variant-aware (Pi offers Switch + Cancel only — "Use current" would
+// land on an image without the pi binary), and the stop confirm covers
+// both agent TUIs.
+func TestFrontendPiVariantWiring(t *testing.T) {
+	s := startTestServer(t)
+	js := body(t, get(t, s.URL()+"js/main.js"))
+	for _, want := range []string{
+		`btn.dataset.act !== "pi"`, // the whitelist admits the Pi variant
+		`variant === "pi"`,         // the mismatch row's variant-aware branch
+		`Running agent sessions will be terminated.`, // stop confirm copy
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("main.js missing %q (Pi variant wiring)", want)
+		}
+	}
+	if strings.Contains(js, "Running OpenCode sessions will be terminated.") {
+		t.Fatal("stop confirm must use the generalized agent-sessions copy")
+	}
+}
+
 // The dictation mic button's wiring: the tab opens under the click
 // gesture (popup blockers, the pair-link pattern), navigates once the
 // stt-link resolution lands, and the failure paths fall back to a card

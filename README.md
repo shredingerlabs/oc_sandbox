@@ -108,7 +108,7 @@ the update banner when an update is available.
 
 | Screen                                   | Function                                                                                                                                                                                                                                                     |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Workspace → Open**                     | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web** (Console/OpenCode Advanced-only), gear, restart, stop, and dictation-sidecar access while running |
+| **Workspace → Open**                     | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Pi / Web** (Console/OpenCode/Pi Advanced-only; Pi only when the toolchain set carries `pi-agent`), gear, restart, stop, and dictation-sidecar access while running |
 | **Workspace → New**                      | Create a workspace (the wizard below)                                                                                                                                                                                                                        |
 | **Settings → Workspace Settings**        | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list                                                                                                             |
 | **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                         |
@@ -178,8 +178,11 @@ partial progress. **OpenCode must be exited via `/exit`** on initial run.
 
 Each workspace card carries the start buttons **Console / OpenCode / Web** —
 start + access in one click (Console and OpenCode are Advanced-display
-buttons; Standard shows Web). Opening a workspace whose container is already
-running enters it directly: `opencode`/`console` open a host terminal window
+buttons; Standard shows Web). A workspace whose toolchain set carries
+`pi-agent` gets a fourth button, **Pi** (also Advanced-display), between
+OpenCode and Console: it opens the Pi TUI in a host terminal window.
+Opening a workspace whose container is already
+running enters it directly: `opencode`/`console`/`pi` open a host terminal window
 (Linux probe list with an `OC_SANDBOX_TERMINAL` override; Windows Terminal via
 `cmd.exe` interop on WSL), `web` opens the OpenCode web UI — the background
 service runs on port 4096, published on `127.0.0.1`; **Web** announces a fresh

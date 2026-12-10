@@ -147,18 +147,18 @@ func (s *Server) handleWsFavorite(w http.ResponseWriter, r *http.Request) {
 	okSidecar(w, 0)
 }
 
-// validVariant is the shared console/opencode/web triad check — the
+// validVariant is the shared console/opencode/web/pi quad check — the
 // one validation the access verbs, the adopt confirm, the variant
 // start POST and the workspace-settings start_option row enforce.
 func validVariant(v string) bool {
-	return v == "console" || v == "opencode" || v == "web"
+	return v == "console" || v == "opencode" || v == "web" || v == "pi"
 }
 
 // handleAccess serves POST /workspaces/{name}/access (§9) with
-// variant=console|opencode|web: console/OpenCode spawn a host terminal
-// window (§3 machinery) — or the headless fallback renders the exact
-// copyable command and the session stays pending; web resolves the
-// fresh pair-link sidecar (§10).
+// variant=console|opencode|web|pi: console/OpenCode/Pi spawn a host
+// terminal window (§3 machinery) — or the headless fallback renders the
+// exact copyable command and the session stays pending; web resolves
+// the fresh pair-link sidecar (§10).
 func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	ws, err := s.lookupWorkspace(r.PathValue("name"))
 	if err != nil {
@@ -184,10 +184,12 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 	arg := "bash"
 	if variant == "opencode" {
 		arg = "opencode"
+	} else if variant == "pi" {
+		arg = "pi"
 	}
 	v := accessView{Variant: variant, Command: "podman exec -it --user dev " + ctr + " " + arg}
 	switch variant {
-	case "console", "opencode":
+	case "console", "opencode", "pi":
 		if err := s.terminalSpawn()(v.Command); err != nil {
 			v.Opened = false // headless fallback: copyable command, pending session
 		} else {
