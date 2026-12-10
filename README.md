@@ -160,7 +160,8 @@ and **Search** (Advanced-only) picks the per-workspace web search:
 
 ![Modes, Dictation, and Search rows](docs/screenshots/new-workspace-modes-search.png)
 
-First-run setup runs automatically in the background (CBM configuration, then —
+First-run setup runs automatically in the background (CBM configuration and
+initial code index, then —
 for `code` workspaces — interactive skills setup in a host terminal window;
 the window opens automatically when the skills stage arrives, `chat` and `pkm`
 workspaces skip the stage; on a headless/SSH machine the browser shows the

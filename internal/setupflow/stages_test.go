@@ -385,9 +385,25 @@ func TestCBMAndSkillsArgv(t *testing.T) {
 	if err := p.Run(StageCBM, func(l string) { emitted = append(emitted, l) }); err != nil {
 		t.Fatalf("cbm stage failed: %v", err)
 	}
-	last := strings.Join(fake.Calls[len(fake.Calls)-1].Args, " ")
-	if !strings.Contains(last, "codebase-memory-mcp config set auto_index true") {
-		t.Fatalf("CBM command wrong: %s", last)
+	var configCall, indexCall string
+	for _, c := range fake.Calls {
+		joined := strings.Join(c.Args, " ")
+		if strings.Contains(joined, "codebase-memory-mcp config set auto_index true") {
+			configCall = joined
+		}
+		if strings.Contains(joined, `index_repository '{"repo_path":"/home/dev/workspace"}'`) {
+			indexCall = joined
+		}
+	}
+	if configCall == "" {
+		t.Fatalf("CBM config command wrong: %v", fake.Calls)
+	}
+	// The stage also seeds the canonical project: sessions derive it from
+	// the whole container path, the CBM UI wizard from the basename, and a
+	// basename project owns the same root (no auto-sync). Seeding first
+	// makes the wizard refuse a second project.
+	if indexCall == "" {
+		t.Fatalf("CBM stage does not seed the canonical index: %v", fake.Calls)
 	}
 }
 

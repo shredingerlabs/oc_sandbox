@@ -292,9 +292,19 @@ if [[ "$kind" == pkm ]]; then
 fi
 rm -rf "$stash"; exit $rc`
 
-// cbmScript is the hardcoded CBM configuration (start-tui.sh:1543):
+// cbmConfigScript is the hardcoded CBM configuration (start-tui.sh:1543):
 // auto_index / auto_index_limit / auto_watch.
-const cbmScript = `codebase-memory-mcp config set auto_index true && codebase-memory-mcp config set auto_index_limit 50000 && codebase-memory-mcp config set auto_watch true`
+const cbmConfigScript = `codebase-memory-mcp config set auto_index true && codebase-memory-mcp config set auto_index_limit 50000 && codebase-memory-mcp config set auto_watch true`
+
+// cbmIndexScript seeds the project before anyone can use the CBM UI
+// (cbm_ui). CBM derives a session's project from the whole container path
+// (/home/dev/workspace → home-dev-workspace), while the UI's setup wizard
+// defaults the name to the path's basename (workspace). A UI-created
+// basename project owns the same root, so session auto-index adopts that
+// name while the watcher only ever looks for the path-derived db — the
+// project then never auto-syncs. Seeding the derived name first makes the
+// wizard's same-root check refuse a second project.
+const cbmIndexScript = `codebase-memory-mcp cli --quiet index_repository '{"repo_path":"/home/dev/workspace"}'`
 
 // cloneStage runs the in-container probe and, when needed, the clone.
 // A URL match returns ErrURLMatch, which the machine treats as success
@@ -342,12 +352,23 @@ func (p *PipelineStager) cbmStage(emit func(string)) error {
 	if err != nil {
 		return err
 	}
-	out, err := p.Runner.Output("podman", "exec", "--user", "dev", name, "bash", "-c", cbmScript)
+	out, err := p.Runner.Output("podman", "exec", "--user", "dev", name, "bash", "-c", cbmConfigScript)
 	for _, l := range cmdrun.Lines(out) {
 		emit(l)
 	}
 	if err != nil {
 		return fmt.Errorf("Codebase Memory configuration failed: %v (last: %s)", err, lastLines(out, 5))
+	}
+	// Best-effort seed: a failed initial index must not fail setup —
+	// auto_index retries from the configured session on the next MCP
+	// connection. Surface the failure lines, then continue.
+	emit("Indexing the workspace for the code graph…")
+	out, err = p.Runner.Output("podman", "exec", "--user", "dev", name, "bash", "-c", cbmIndexScript)
+	if err != nil {
+		for _, l := range cmdrun.Lines(out) {
+			emit(l)
+		}
+		emit("CBM initial index failed (auto-index retries on the next session).")
 	}
 	emit("CBM configuration done.")
 	return nil
