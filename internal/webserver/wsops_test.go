@@ -266,7 +266,7 @@ func TestStartVariantMismatchOldWorldRef(t *testing.T) {
 	if v["mismatch"] != true {
 		t.Fatalf("start sidecar = %v, want the mismatch verdict", v)
 	}
-	want := "this container predates toolchain sets — added cpp, go, java, rust / removed node-dev, playwright"
+	want := "this container predates toolchain sets — added cpp, go, java, rust / removed mcp-tools, node-dev, playwright"
 	if v["body"] != want {
 		t.Fatalf("mismatch body = %q, want %q", v["body"], want)
 	}

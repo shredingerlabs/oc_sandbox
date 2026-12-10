@@ -525,7 +525,7 @@ for f in "$fixture_dist"/toolchains/recipes/*.Dockerfile; do
   all_missing="$all_missing $(component_tag "$id")"
 done
 PODMAN_MISSING_IMAGES="$all_missing" run_script --all
-[[ "$(grep -c '^build ' "$PODMAN_LOG")" -eq 43 ]] # base once + 21×(recipe + label)
+[[ "$(grep -c '^build ' "$PODMAN_LOG")" -eq 49 ]] # base once + 24×(recipe + label)
 first_build=$(grep -n -- "build --network host -t $expected_tag" "$PODMAN_LOG" | cut -d: -f1)
 [[ -n "$first_build" ]]
 prev=0

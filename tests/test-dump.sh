@@ -83,11 +83,15 @@ printf 'old\n' > "$root/usr/local/lib/python3.12/dist-packages/oldpkg.py"
 printf '%s\n' "$root/usr/local/lib/python3.12/dist-packages/oldpkg-1.0.dist-info" \
   > "$root/var/lib/dpkg/pip-pre"
 
-# Declared extras: one existing, one nonexistent (existence filter).
+# Declared extras: one existing, one nonexistent (existence filter), and one
+# directory (an npm global tree — expands recursively, beyond --no-recursion).
 printf '%s\n' "$root/etc/apt/sources.list.d/ros2.list" "$root/etc/apt/keyrings/missing.gpg" \
+  "$root/usr/lib/node_modules/demo" \
   > "$root/var/lib/dpkg/extras"
 mkdir -p "$root/etc/apt/sources.list.d"
 printf 'deb line\n' > "$root/etc/apt/sources.list.d/ros2.list"
+mkdir -p "$root/usr/lib/node_modules/demo/nested"
+printf 'js\n' > "$root/usr/lib/node_modules/demo/nested/x.js"
 
 # Home capture: a .profile.d hook and a nested config file.
 mkdir -p "$root/home/dev/.profile.d" "$root/home/dev/.config/tool"
@@ -122,6 +126,8 @@ printf 'pip RECORD paths test passed\n'
 
 check_member "etc/apt/sources.list.d/ros2.list"
 check_absent "etc/apt/keyrings/missing.gpg"
+# A declared directory extra expands to its whole tree (npm globals).
+check_member "usr/lib/node_modules/demo/nested/x.js"
 printf 'extras union test passed\n'
 
 # --- 5: home capture incl. the ~/.profile.d hook --------------------------------

@@ -1,11 +1,11 @@
 {
   "bundles": {
-    "web": ["node-dev", "playwright"],
+    "web": ["node-dev", "playwright", "mcp-tools"],
     "embedded": ["go", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa", "usb"],
     "swdev": ["cpp", "rust", "java", "go"],
     "matlab": ["octave", "python-science"],
     "ros2": ["ros2"],
-    "writing": ["libreoffice", "pandoc", "fonts"],
+    "writing": ["libreoffice", "pandoc", "fonts", "office-docs", "pdf-tools", "ocr"],
     "latex": ["latex", "pdf-tools", "pandoc", "fonts", "python-science"],
     "chat": [],
     "pkm": []

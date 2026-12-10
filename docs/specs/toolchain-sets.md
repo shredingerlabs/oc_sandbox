@@ -44,7 +44,7 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 
 ## 3. The catalog and the bundles
 
-21 shipped units (ids `[a-z0-9-]`); runtime content = unit, build-only deps = transient recipe steps.
+24 shipped units (ids `[a-z0-9-]`); runtime content = unit, build-only deps = transient recipe steps.
 
 | unit | content boundary |
 |---|---|
@@ -65,10 +65,13 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 | `octave` | apt octave |
 | `python-science` | pip numpy, scipy, matplotlib, pandas, openpyxl, pillow — shared: matlab + latex |
 | `latex` | latexmk, texlive collections (recommended, extra, science, bibtex-extra, publishers, xetex, luatex, pictures, plain-generic, extra-utils, lang-european, fonts-recommended/extra), biber, chktex, latexdiff, dvipng, python3-pygments (minted), tex-gyre, lmodern |
-| `pdf-tools` | ghostscript, poppler-utils |
+| `pdf-tools` | ghostscript, poppler-utils, qpdf — shared: writing + latex |
 | `pandoc` | apt pandoc — shared: writing + latex |
 | `fonts` | fonts-liberation, fonts-noto-core — shared: writing + latex |
 | `libreoffice` | apt libreoffice |
+| `office-docs` | apt zip, libgomp1; pip python-pptx, pypdf, pdfplumber, reportlab, defusedxml, lxml, xlrd, markitdown, PyYAML, pillow, pandas, numpy, openpyxl; npm docx, pptxgenjs, react, react-dom, react-icons, sharp + `NODE_PATH` — self-contained document tooling for the docx/pptx/xlsx/pdf skills |
+| `mcp-tools` | pip mcp; npm @modelcontextprotocol/sdk, /server, /inspector + `NODE_PATH` — MCP authoring toolchains (mcp-builder) |
+| `ocr` | apt tesseract-ocr (eng, deu, osd), poppler-utils; pip pytesseract, pdf2image, pillow — OCR for the pdf skill, self-contained |
 
 **Base keeps (fixed, not a unit)**: ca-certificates, curl, wget, git, python3, python3-pip, python3-venv, jq, unzip, openssh-client, pulseaudio-utils, gh; **pinned** glab / opencode / codebase-memory-mcp; pip pytest pytest-cov; node runtime + npm + mcp-searxng; dev user + safe.directory; the `GLAB_CONFIG_DIR`/`GH_CONFIG_DIR` ENVs (moved web → base). Base purge: compilers → `cpp`; usbutils/libusb → `usb`; gnupg → transient recipe deps. Accepted consequence: only sets containing `cpp` have native compilers — shipped units install wheels/prebuilts, and a *runtime* pip/npm build needing a compiler fails on non-cpp sets until `cpp` is added.
 
@@ -76,12 +79,12 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 
 | edition → bundle | members |
 |---|---|
-| web | node-dev, playwright |
+| web | node-dev, playwright, mcp-tools |
 | embedded | go, arm-embedded, arduino, platformio, micropython, picoscope, pyvisa, usb |
 | swdev | cpp, rust, java, go |
 | matlab | octave, python-science |
 | ros2 | ros2 |
-| writing | libreoffice, pandoc, fonts |
+| writing | libreoffice, pandoc, fonts, office-docs, pdf-tools, ocr |
 | latex | latex, pdf-tools, pandoc, fonts, python-science |
 | chat | ∅ (base only) |
 | pkm | ∅ (base only) |

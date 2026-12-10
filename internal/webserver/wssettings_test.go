@@ -1525,7 +1525,7 @@ func TestWsSettingsToolchainsRowPrefilled(t *testing.T) {
 		`name="toolchains" value="java" checked`,
 		`name="toolchains" value="go" checked`,
 		`name="toolchains" value="playwright"`, // listed but unchecked
-		`4 of 21 selected`,                     // the n-of-m header (the fixture seeds all 21 manifest members)
+		`4 of 24 selected`,                     // the n-of-m header (the fixture seeds all 24 manifest members)
 		`name="toolchains_present"`,            // the presence sentinel (∅ is a selection)
 	} {
 		if !strings.Contains(doc, want) {
@@ -1580,7 +1580,7 @@ func TestWsSettingsToolchainsCustomDerived(t *testing.T) {
 		`data-bundle="base" aria-pressed="false"`,  // non-empty ≠ ∅
 		`name="toolchains" value="go" checked`,     // the stored members prefill
 		`name="toolchains" value="playwright" checked`,
-		`2 of 21 selected`,
+		`2 of 24 selected`,
 	} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("Custom-derived Toolchains row missing %q:\n%s", want, doc)

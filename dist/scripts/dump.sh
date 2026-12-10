@@ -11,7 +11,8 @@
 #                     dpkg -L reads exactly /var/lib/dpkg/info/<pkg>.list)
 #                     ∪ pip RECORD paths of pips newly installed by the
 #                     fragment (dist-info diff against a pre-fragment snapshot)
-#                     ∪ the fragment's declared '# extra:' paths
+#                     ∪ the fragment's declared '# extra:' paths (a declared
+#                     directory expands to its whole tree — npm globals)
 #                     ∪ the whole of /home/dev
 #                     — tarred --no-recursion (dpkg -L lists dirs; base-files
 #                     owns /, so recursion would tar the whole filesystem) with
@@ -177,12 +178,23 @@ cmd_dump() {
     done < <(cut -d, -f1 "$record" | sed '/^$/d') | tr '\n' '\0' >> "$list"
   done
 
-  # Declared '# extra:' paths (builder-extracted, one per line).
+  # Declared '# extra:' paths (builder-extracted, one per line). A declared
+  # directory expands recursively — an npm global tree is captured by its
+  # top dir (/usr/lib/node_modules/<pkg>), and --no-recursion would otherwise
+  # archive the dir entry alone. Non-directories stay single entries.
   if [[ -f "$extras_file" ]]; then
+    local entry rel p
     while IFS= read -r entry; do
       [[ -z "$entry" ]] && continue
-      _strip_root "$root" "$(_norm_abs "$entry")"
-    done < "$extras_file" | tr '\n' '\0' >> "$list"
+      rel="$(_strip_root "$root" "$(_norm_abs "$entry")")"
+      if [[ -d "$root/$rel" && ! -L "$root/$rel" ]]; then
+        while IFS= read -r -d '' p; do
+          _strip_root "$root" "$p" | tr '\n' '\0' >> "$list"
+        done < <(find "$root/$rel" -print0)
+      else
+        printf '%s\0' "$rel" >> "$list"
+      fi
+    done < "$extras_file"
   fi
 
   # The whole of /home/dev (the recipe's ~/.profile.d hooks ride along).

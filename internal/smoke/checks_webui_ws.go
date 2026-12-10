@@ -145,7 +145,7 @@ func checkWebUIWorkspaces(home, root string) Item {
 			// hue (the retired per-edition glyph attribute stays banned).
 			`>swdev</span>`, `>web</span>`,
 			`title="4 toolchains: cpp, go, java, rust"`,
-			`title="2 toolchains: node-dev, playwright"`,
+			`title="3 toolchains: mcp-tools, node-dev, playwright"`,
 			`data-glyph="layers"`,
 			`data-chip="hil"`,
 			`data-act="web"`, `data-act="opencode"`, `data-act="console"`,

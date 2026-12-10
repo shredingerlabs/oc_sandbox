@@ -182,7 +182,8 @@ invocations() { wc -l < "$PODMAN_LOG" | tr -d ' '; }
 
 spec_units=(cpp rust java go node-dev playwright
   arm-embedded arduino platformio micropython picoscope pyvisa usb
-  ros2 octave python-science latex pdf-tools pandoc fonts libreoffice)
+  ros2 octave python-science latex pdf-tools pandoc fonts libreoffice
+  office-docs mcp-tools ocr)
 
 has_row() { awk -F'\t' -v id="$1" '$1 == id { f = 1 } END { exit !f }' "$table"; }
 table_ids="$(awk -F'\t' '$1 !~ /^#/ && NF { print $1 }' "$table")"
@@ -192,7 +193,7 @@ table_ids="$(awk -F'\t' '$1 !~ /^#/ && NF { print $1 }' "$table")"
 for id in base "${spec_units[@]}"; do
   has_row "$id" || fail "spot-check table has no entry for '$id'"
 done
-printf 'spot-check table covers base + all 21 catalog units\n'
+printf 'spot-check table covers base + all 24 catalog units\n'
 
 # 1b: no stale rows (a renamed/dropped unit would leave one behind).
 discovered="$(TOOLCHAINS_ROOT="$fixture_root/toolchains" bash "$toolchains_sh" discover \

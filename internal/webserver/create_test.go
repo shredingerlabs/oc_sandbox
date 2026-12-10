@@ -36,24 +36,24 @@ type createFixture struct {
 // toolchainsManifestFixture is the shipped bundle map (spec toolchain-sets
 // §3 — also the legacy container_edition migration mapping).
 const toolchainsManifestFixture = `{"bundles": {
-  "web": ["node-dev", "playwright"],
+  "web": ["node-dev", "playwright", "mcp-tools"],
   "embedded": ["go", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa", "usb"],
   "swdev": ["cpp", "rust", "java", "go"],
   "matlab": ["octave", "python-science"],
   "ros2": ["ros2"],
-  "writing": ["libreoffice", "pandoc", "fonts"],
+  "writing": ["libreoffice", "pandoc", "fonts", "office-docs", "pdf-tools", "ocr"],
   "latex": ["latex", "pdf-tools", "pandoc", "fonts", "python-science"],
   "chat": [],
   "pkm": []
 }}`
 
 // tcFixtureIDs are the §3 unit ids the fixture seeds one valid recipe
-// per — every bundle resolves, the multi-select lists 21 units.
+// per — every bundle resolves, the multi-select lists 24 units.
 var tcFixtureIDs = []string{
 	"arduino", "arm-embedded", "cpp", "fonts", "go", "java", "latex",
-	"libreoffice", "micropython", "node-dev", "octave", "pandoc",
-	"pdf-tools", "picoscope", "platformio", "playwright",
-	"python-science", "pyvisa", "ros2", "rust", "usb",
+	"libreoffice", "mcp-tools", "micropython", "node-dev", "ocr", "octave",
+	"office-docs", "pandoc", "pdf-tools", "picoscope", "platformio",
+	"playwright", "python-science", "pyvisa", "ros2", "rust", "usb",
 }
 
 // tcRecipeFixture is a minimal valid recipe (apt is exempt from pins).
@@ -325,10 +325,10 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 		}
 	}
 	// the §6 default: the swdev bundle preselected, its members checked
-	// in the multi-select, "4 of 21 selected" in the header
+	// in the multi-select, "4 of 24 selected" in the header
 	for _, want := range []string{
 		`data-bundle="swdev" data-members="cpp,go,java,rust" aria-pressed="true"`,
-		`>4 of 21 selected<`,
+		`>4 of 24 selected<`,
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("wizard default selection misses %q", want)
@@ -437,10 +437,10 @@ func TestNewWorkspaceUnitsRow(t *testing.T) {
 		t.Error("the invalid unit must render its reason")
 	}
 	// live cached markers: every unit cached under the all-exists fake
-	if n := strings.Count(doc, `>cached</span>`); n != 21 {
-		t.Errorf("cached markers = %d, want 21", n)
+	if n := strings.Count(doc, `>cached</span>`); n != 24 {
+		t.Errorf("cached markers = %d, want 24", n)
 	}
-	if !strings.Contains(doc, ">4 of 22 selected<") {
+	if !strings.Contains(doc, ">4 of 25 selected<") {
 		t.Errorf("count header must read n of m over all discovered units:\n%s", doc)
 	}
 }
