@@ -87,7 +87,13 @@ tools off these secrets: read denies on the in-container mounts of
 `.git_local/`, `.ssh/`, `.opencode_data/credentials/` and `service.json`,
 plus shell denies on token-printing commands (`gh auth token`,
 `git credential fill`); the config migration seeds the same rules into
-existing workspaces.
+existing workspaces. The `pi-agent` toolchain (the Pi coding agent — see
+[Toolchain sets](#toolchain-sets) below) mirrors this story instead of
+copying it: its `models.json` in the persistent `.pi_data` agent dir
+references the same credential file through Pi's `!cat` command
+substitution, which Pi executes per request against the already-mounted
+`.opencode_data/credentials/<id>` file — no second secret copy, and a
+token rotation takes effect without re-seeding.
 
 There is no start-option choice (ADR-0033): the cards own the access variants.
 Every detached start runs
@@ -105,7 +111,11 @@ workspace is opened while its container
 is already running, the chosen
 variant is entered directly: `opencode`/`console`/`pi` open a host terminal window
 (`podman exec` inside; on a headless/SSH machine the browser shows the exact
-copyable command instead). A console session is
+copyable command instead). If the stored toolchain set has changed under a
+running container, the start surfaces the set-mismatch prompt instead; on the
+Pi variant it offers `Switch` and `Cancel` only — "Use current" could land on a
+container whose image predates `pi-agent` and lacks the `pi` binary. A console
+session is
 an independent bash shell attached
 via `podman exec`. When the container runs without a published
 web port, it is replaced by a verified restart with `--start_web` (auto-adopt).
@@ -175,6 +185,26 @@ ROS 2, LaTeX, …) to their member ids; the wizard's bundle chips and the
 `start.sh --edition <name>` alias both read it. Nothing auto-builds on update:
 recipes are rewritten wholesale (that is how pins bump), and every image
 re-addresses at its next build.
+
+**`pi-agent`** (`recipes/pi-agent.Dockerfile`): the Pi coding-agent CLI
+(`@earendil-works/pi-coding-agent`, npm-pinned, `--ignore-scripts`) as the
+25th catalog unit. It joins no bundle — reachable only through the
+Advanced-display toolchain multi-select (and `start.sh --toolchains
+pi-agent`). The recipe bakes `PI_OFFLINE=1` into the image (no pi.dev
+calls at startup, deterministic behind the proxy, updates only via the
+pinned recipe) and asserts Node ≥ 22.19 at build time. A workspace whose
+set carries `pi-agent` gets the card's **Pi** button (see the Quickstart
+above) and the
+config mirror: its persistent `.pi_data` agent dir (`/home/dev/.pi/agent`
+in-container, mounted only for Pi workspaces) is seeded at every start
+with the workspace's providers (apiKey a per-request `!cat` of the
+OpenCode credential file), the model list fetched from the provider
+endpoint (embed/rerank excluded; failure keeps the last list), MCP parity
+with OpenCode (codebase-memory-mcp + Context7 always, SearXNG exactly when
+search_mode is searxng), and `skills/`/`AGENTS.md` symlinks into the
+mounted OpenCode config dir; hand-added entries survive every re-seed
+(the `.managed-providers`/`.managed-mcp-servers` ledgers mark the managed
+ones). First-run setup stays OpenCode; Pi is additive.
 
 The Images screen's per-row **Edit recipe** editor (Advanced display) opens on
 the recipe's tools table: every version-pinned tool with its name, an editable

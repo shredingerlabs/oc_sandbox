@@ -444,7 +444,7 @@ Workspace an:</p>
   <tr><td>Workspace-Name</td><td>Bei From Repo aus der Repo-URL vorbelegt, editierbar; der Pfad leitet sich daraus ab (Standard-Root: <code>~/oc-sandbox</code>)</td><td>kurzer, klarer Name</td></tr>
   <tr><td>Repo-URL</td><td>Git-URL zum Klonen (nur bei From Repo sichtbar)</td><td>HTTPS-URL, z.B. <code>https://github.com/you/repo.git</code></td></tr>
   <tr><td>Agent</td><td>Workspace-Art: <code>Code</code>, <code>Chat Agent (NO_CODE)</code>, <code>PKM</code> (bei PKM wird das Set auf „base only“ gepinnt; nur <code>Code</code> durchläuft das Skills-Setup des First-Run)</td><td><code>Code</code> für normale Coding-Projekte</td></tr>
-  <tr><td>Toolchain set</td><td>Bundle-Chips (Voreinstellung <code>swdev</code>; chat/pkm „base only“); ein Bundle wählt die Toolchain-Mehrfachauswahl darunter vor (Advanced: alphabetische Liste mit Gecacht-Markern, „n of m selected“) – eigenes Zusammenstellen liest <strong>Custom</strong></td><td>Bundle passend zum Projekt wählen (siehe Abschnitt 1)</td></tr>
+  <tr><td>Toolchain set</td><td>Bundle-Chips (Voreinstellung <code>swdev</code>; chat/pkm „base only“); ein Bundle wählt die Toolchain-Mehrfachauswahl darunter vor (Advanced: alphabetische Liste mit Gecacht-Markern, „n of m selected“) – eigenes Zusammenstellen liest <strong>Custom</strong>. Der einzelne Toolchain <code>pi-agent</code> (Pi-Agent) ist in keinem Bundle – er erscheint nur im Advanced-Multi-Select.</td><td>Bundle passend zum Projekt wählen (siehe Abschnitt 1)</td></tr>
   <tr><td>Image build</td><td>Solange das Set-Image fehlt: <code>Build now</code> / <code>Build later</code> (Voreinstellung: Build now) mit ehrlicher Kostenzeile („n von m Toolchains need building“)</td><td>meist <code>Build now</code></td></tr>
   <tr><td>VCS credentials</td><td>Tracker aus dem Katalog (Settings → VCS Tracker) + persönlicher Zugriffstoken, <strong>verborgen</strong> abgefragt; die Git-Identität kommt mit dem Tracker-Eintrag</td><td>dein Tracker-Eintrag oder <code>none</code></td></tr>
   <tr><td>AI provider</td><td>Provider aus dem Katalog (Settings → AI-Provider) + Token, <strong>verborgen</strong> abgefragt</td><td><code>none</code> oder dein Provider</td></tr>
@@ -519,6 +519,37 @@ einem Klick (OpenCode und Console nur im Advanced-Modus):</p>
       <code>opencode</code> eintippen</li>
 </ul>
 
+<h4>Pi-TUI starten (Advanced)</h4>
+
+<p>Wählst du im Toolchain-Set den einzelnen Toolchain
+<code>pi-agent</code> (den Pi-Agent – er ist in keinem Bundle enthalten und
+nur im Advanced-Modus der Toolchain-Mehrfachauswahl sichtbar, siehe
+Abschnitt 5.3), bekommt die Karte einen vierten Start-Button
+<strong>Pi</strong> – zwischen OpenCode und Console, ebenfalls nur im
+Advanced-Modus. Er öffnet die <strong>Pi-TUI in einem
+Host-Terminal-Fenster</strong>; auf einem headless-/SSH-Rechner zeigt der
+Browser stattdessen den kopierbaren <code>podman exec</code>-Befehl
+(<code>podman exec -it --user dev &lt;container&gt; pi</code>). Für den Start
+gilt derselbe Ablauf wie bei OpenCode: ist der
+Container schon gestartet, wird die Pi-TUI direkt geöffnet, sonst startet
+der Klick den Container zuerst. Läuft der Container noch mit einem älteren
+Image ohne <code>pi</code>-Binary, bietet der Set-Mismatch-Dialog nur
+<strong>Switch</strong> (auf das gespeicherte Set wechseln) und
+<strong>Cancel</strong> an.</p>
+
+<div class="info">
+  <strong>Pi-Agent ohne Einrichtungsaufwand:</strong> Pi liest dieselben
+  Provider wie OpenCode. Der Workspace spiegelt die Katalog-Einträge
+  (Provider mit Endpunkt und Modell-Liste, die MCP-Server codebase-memory-mcp
+  und Context7 – SearXNG genau dann, wenn der Suchmodus
+  <code>searxng</code> ist – sowie Skills und AGENTS.md per Symlink) in den
+  persistenten Ordner <code>.pi_data/</code> des Workspace-Ordners, der im
+  Container als Pi-Agent-Ordner gemountet wird. Eine händische Änderung des
+  Provider-Tokens unter Settings → AI-Provider wirkt damit ohne weiteres
+  Zutun auch in Pi. Einträge, die du selbst in Pis Konfiguration ergänzt
+  hast, bleiben von dieser Spiegelung unangetastet.
+</div>
+
 <h2 id="pfadmodell">6. Wie Workspace-Ordner und Container zusammenhängen</h2>
 
 <p>Es gibt zwei Blickwinkel:</p>
@@ -533,6 +564,7 @@ gewählten Pfad) und enthält Konfigurationsordner, die du im Alltag
   workspace/           ← hier liegt dein eigentlicher Code (inkl. .git!)
   .opencode_config/    ← sandbox_config.json, workspacespezifische Einstellungen
   .opencode_data/       ← OpenCode-Daten (Auth, Tokens)
+  .pi_data/             ← Pi-Agent-Daten (nur für Workspaces mit dem Toolchain pi-agent gemountet)
   .ssh_local/           ← SSH-Keys dieses Workspaces
   .git_local/           ← Git-Identität + Credentials
   .cbm_cache/           ← Knowledge-Graph-Datenbank
@@ -578,7 +610,7 @@ Installation standardmäßig angelegt; per <code>--no_symlinks</code> /
 
 <table>
   <tr><th>Menüpunkt</th><th>Funktion</th></tr>
-  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (Favoriten oben; nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im Advanced-Modus).</td></tr>
+  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (Favoriten oben; nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im Advanced-Modus; der <strong>Pi</strong>-Button erscheint, wenn das Toolchain-Set <code>pi-agent</code> enthält).</td></tr>
   <tr><td><strong>Workspace → New</strong></td><td>Workspace neu anlegen (Wizard aus Abschnitt 5.3).</td></tr>
   <tr><td><strong>Settings → Images</strong></td><td>Images bauen (<code>● cached</code> / <code>○ not cached</code> bei Base und Komponenten, <code>● built</code> bei Set-/Infra-Bildern) und löschen (<code>● in use</code> / <code>○ unused</code>, mit Größen); Rezept-Editor (Advanced).</td></tr>
   <tr><td><strong>Settings → Containers</strong></td><td>Container <strong>Start / Stop / Delete</strong> (fehlt das Set-Image, bietet der Start <code>Build now</code> / <code>Build later</code> / <code>Go back</code>).</td></tr>
@@ -623,7 +655,9 @@ automatisch die Ports 4096–4196 durch.</p>
 <p>Beim Zugriff auf ein laufendes Workspace dockt die WebUI über
 <code>podman exec</code> an: Jede Workspace-Karte hat Start-Buttons
 <strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im
-Advanced-Modus) – Start + Zugriff in einem Klick. Eine
+Advanced-Modus; der <strong>Pi</strong>-Button erscheint, wenn das
+Toolchain-Set <code>pi-agent</code> enthält – er öffnet die Pi-TUI in einem
+Host-Terminal-Fenster) – Start + Zugriff in einem Klick. Eine
 Console-Session ist eine unabhängige Shell. Läuft der Container ohne
 freigegebenen Web-Port, ersetzt die WebUI ihn mit geprüftem
 <code>--start_web</code>-Neustart neu (Auto-Adopt).</p>
