@@ -59,6 +59,26 @@ func TestAccessOpencodeVariant(t *testing.T) {
 	}
 }
 
+// The Pi variant runs the Pi TUI in the terminal window — same
+// host-terminal spawn as console/OpenCode (#218).
+func TestAccessPiVariant(t *testing.T) {
+	home := t.TempDir()
+	_, ctr := accessSeed(t, home)
+	s := New(Options{BasePort: 0, Home: home, TerminalSpawn: func(string) error { return nil }})
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	v := accessPOST(t, s, "pi")
+	if !v.Opened {
+		t.Fatalf("sidecar = %+v, want opened", v)
+	}
+	if v.Command != "podman exec -it --user dev "+ctr+" pi" {
+		t.Fatalf("command = %q, want the Pi TUI exec", v.Command)
+	}
+}
+
 // Headless fallback (SSH, no terminal available): the exact copyable
 // command is rendered instead and the session stays pending.
 func TestAccessHeadlessFallback(t *testing.T) {

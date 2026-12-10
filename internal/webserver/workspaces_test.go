@@ -491,6 +491,96 @@ func TestWorkspacesCardActions(t *testing.T) {
 		strings.Contains(doc, `data-act="web" data-advanced-only`) {
 		t.Fatal("OpenCode/Console start options must be advanced-gated, Web never")
 	}
+	// swdev carries no pi-agent — no Pi button (#218 conditional).
+	if strings.Contains(doc, `data-act="pi"`) {
+		t.Fatal("workspace without pi-agent must not render the Pi button")
+	}
+}
+
+// seedWorkspaceToolchains mirrors seedWorkspace in the NEW world: the
+// config carries the stored `toolchains` key (sandboxcfg readSelection
+// resolves it directly — no edition map needed).
+func seedWorkspaceToolchains(t *testing.T, home, name string, toolchains, modes []string) string {
+	t.Helper()
+	root := t.TempDir()
+	reg := &registry.Registry{Home: home}
+	if err := reg.CreateWorkspacesFile(); err != nil && !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("seed registry file: %v", err)
+	}
+	if err := reg.AddWorkspace(registry.AddRequest{Name: name, Path: root}); err != nil {
+		t.Fatalf("seed registry: %v", err)
+	}
+	quoted := func(ss []string) string {
+		out := make([]string, len(ss))
+		for i, s := range ss {
+			out[i] = `"` + s + `"`
+		}
+		return "[" + strings.Join(out, ", ") + "]"
+	}
+	cfg := `{
+  "toolchains": ` + quoted(toolchains) + `,
+  "container_modes": ` + quoted(modes) + `,
+  "start_option": "web",
+  "cbm_auto_index": true,
+  "cbm_auto_watch": true,
+  "ai_provider": "none",
+  "workspace_source": "empty",
+  "repo_url": "",
+  "search_mode": "none",
+  "setup_complete": false,
+  "version": "2.0"
+}`
+	if err := os.MkdirAll(filepath.Join(root, ".opencode_config"), 0o755); err != nil {
+		t.Fatalf("seed config dir: %v", err)
+	}
+	if err := os.WriteFile(sandboxcfg.Path(root), []byte(cfg), 0o644); err != nil {
+		t.Fatalf("seed sandbox_config: %v", err)
+	}
+	return root
+}
+
+// The Pi start button (#218): rendered exactly when the stored toolchain
+// set contains pi-agent — ghost and Advanced-display like its terminal
+// siblings, between OpenCode and Console (Web · OpenCode · Pi ·
+// Console); a workspace without pi-agent gets no Pi button.
+func TestWorkspacesCardPiButton(t *testing.T) {
+	home := t.TempDir()
+	root := seedWorkspaceToolchains(t, home, "piws", []string{"cpp", "go", "pi-agent"}, nil)
+	_ = root
+	seedWorkspace(t, home, "plain", "swdev", nil)
+
+	s := startFixtureServer(t, home)
+	doc := body(t, get(t, s.URL()+"workspaces"))
+	iPi := strings.Index(doc, `data-ws="piws"`)
+	iPlain := strings.Index(doc, `data-ws="plain"`)
+	if iPi < 0 || iPlain < 0 {
+		t.Fatalf("both cards must render, got:\n%s", doc)
+	}
+	cardOf := func(doc string, i int) string {
+		card := doc[i:]
+		if end := strings.Index(card, "<article"); end >= 0 {
+			card = card[:end]
+		}
+		return card
+	}
+	card := cardOf(doc, iPi)
+
+	iWeb := strings.Index(card, `data-act="web"`)
+	iOC := strings.Index(card, `data-act="opencode"`)
+	iBtn := strings.Index(card, `data-act="pi"`)
+	iCs := strings.Index(card, `data-act="console"`)
+	if iWeb < 0 || iOC < 0 || iBtn < 0 || iCs < 0 || !(iWeb < iOC && iOC < iBtn && iBtn < iCs) {
+		t.Fatalf("Pi card must read Web · OpenCode · Pi · Console, got:\n%s", card)
+	}
+	if !strings.Contains(card, `data-act="pi" data-advanced-only`) {
+		t.Fatalf("Pi button must be advanced-gated and ghost, got:\n%s", card)
+	}
+	if strings.Contains(card[iCs:], `data-act="pi"`) {
+		t.Fatal("exactly one Pi button per Pi card")
+	}
+	if plain := cardOf(doc, iPlain); strings.Contains(plain, `data-act="pi"`) {
+		t.Fatalf("workspace without pi-agent must not render the Pi button:\n%s", plain)
+	}
 }
 
 func wantB(doc, want string) bool { return strings.Contains(doc, want) }

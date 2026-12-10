@@ -379,7 +379,8 @@
       return;
     }
     if (btn.dataset.act !== "web" &&
-        btn.dataset.act !== "console" && btn.dataset.act !== "opencode") return;
+        btn.dataset.act !== "console" && btn.dataset.act !== "opencode" &&
+        btn.dataset.act !== "pi") return;
 
     var act = btn.dataset.act;
     var variant = act;
@@ -512,13 +513,17 @@
   // updated", the predates line for old-world refs, or the
   // members-unknown line). The switch is the replacement the adopt
   // confirm gates; the replacement is built inline before anything
-  // stops (never stop without a replacement, WP-6).
+  // stops (never stop without a replacement, WP-6). Variant-aware
+  // (#218): the Pi variant offers Switch + Cancel only — "Use current"
+  // would land on a container whose image lacks the pi binary.
   function showMismatchRow(card, variant, v) {
+    var use = '<button class="btn" data-act="mismatch-use" data-variant="' + variant + '">Use current</button>';
+    if (variant === "pi") use = "";
     showRow(card,
       '<span class="note">Set mismatch — the container runs ' + v.running +
       ', the workspace is set to "' + v.saved + '"</span>' +
       '<span class="note">' + v.body + '</span>' +
-      '<button class="btn" data-act="mismatch-use" data-variant="' + variant + '">Use current</button>' +
+      use +
       '<button class="btn danger" data-act="mismatch-switch" data-variant="' + variant +
       '" data-saved="' + v.saved + '">Switch to ' + v.saved + '</button>' +
       '<button class="btn" data-act="cancel-confirm">Cancel</button>');
@@ -771,13 +776,14 @@
   }
 
   // Stop confirm row (ADR-0033 update): the session-kill warning rides
-  // the question — stopping the pod terminates its OpenCode sessions.
+  // the question — stopping the pod terminates its agent sessions
+  // (OpenCode and the Pi TUI alike, #218).
   function showStopConfirm(card) {
     var box = card.querySelector(".confirms");
     if (!box) return;
     box.innerHTML =
       '<span class="card-confirm" data-confirm-row="stop">' +
-      '<span class="card-confirm-label">Stop this workspace? Running OpenCode sessions will be terminated.</span>' +
+      '<span class="card-confirm-label">Stop this workspace? Running agent sessions will be terminated.</span>' +
       '<span class="card-confirm-acts">' +
       '<button class="btn danger" data-act="confirm-stop">Confirm</button>' +
       '<button class="btn ghost" data-act="cancel-confirm">Cancel</button>' +
