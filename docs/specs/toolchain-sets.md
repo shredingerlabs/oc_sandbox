@@ -44,7 +44,7 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 
 ## 3. The catalog and the bundles
 
-24 shipped units (ids `[a-z0-9-]`); runtime content = unit, build-only deps = transient recipe steps.
+25 shipped units (ids `[a-z0-9-]`); runtime content = unit, build-only deps = transient recipe steps.
 
 | unit | content boundary |
 |---|---|
@@ -72,6 +72,7 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 | `office-docs` | apt zip, libgomp1; pip python-pptx, pypdf, pdfplumber, reportlab, defusedxml, lxml, xlrd, markitdown, PyYAML, pillow, pandas, numpy, openpyxl; npm docx, pptxgenjs, react, react-dom, react-icons, sharp + `NODE_PATH` — self-contained document tooling for the docx/pptx/xlsx/pdf skills |
 | `mcp-tools` | pip mcp; npm @modelcontextprotocol/sdk, /server, /inspector + `NODE_PATH` — MCP authoring toolchains (mcp-builder) |
 | `ocr` | apt tesseract-ocr (eng, deu, osd), poppler-utils; pip pytesseract, pdf2image, pillow — OCR for the pdf skill, self-contained |
+| `pi-agent` | npm `@earendil-works/pi-coding-agent` (global, `--ignore-scripts`), `PI_OFFLINE=1`, build-time Node ≥ 22.19 assertion — the Pi coding-agent CLI |
 
 `office-docs` and `ocr` deliberately re-install packages their neighbours also ship (pandas/numpy/pillow/openpyxl vs `python-science`, poppler-utils vs `pdf-tools`): self-containment wins over a `shared:` marker. A set holding both sides of an overlap (writing + latex) fails the §5 contest check and assembles full canonical — correct, just not incremental.
 
