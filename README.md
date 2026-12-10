@@ -121,6 +121,11 @@ the update banner when an update is available.
 
 ### New Workspace
 
+**Hint:** Create your VCS tracker and AI-provider entries under Settings → VCS
+Tracker / AI-Provider **before** creating a workspace — or later, then attach
+them in Settings → Workspace Settings. The wizard only picks from the catalogs
+(an empty catalog leaves `none` as the only choice).
+
 The wizard is a single form: it asks for the **workspace source** ("Blank
 Workspace" or "From Repo" — clones happen inside the container during first-run
 setup), the **workspace name** (derived from the repo URL on From Repo, still
