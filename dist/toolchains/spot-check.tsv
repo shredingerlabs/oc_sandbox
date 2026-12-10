@@ -55,7 +55,8 @@ office-docs	python3 -c 'import pptx, pypdf, pdfplumber, reportlab, defusedxml, l
 office-docs	node -e 'require("docx"); require("pptxgenjs"); require("react"); require("react-dom"); require("react-icons"); require("sharp")'
 mcp-tools	python3 -c 'import mcp'
 mcp-tools	node -e 'require("@modelcontextprotocol/sdk"); require("@modelcontextprotocol/server")'
-mcp-tools	mcp-inspector --help | head -n 1
+mcp-tools	mcp-inspector --help
 ocr	tesseract --version
 ocr	tesseract --list-langs | grep -qx eng
+ocr	tesseract --list-langs | grep -qx deu
 ocr	python3 -c 'import pytesseract, pdf2image, PIL'

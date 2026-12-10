@@ -92,6 +92,10 @@ mkdir -p "$root/etc/apt/sources.list.d"
 printf 'deb line\n' > "$root/etc/apt/sources.list.d/ros2.list"
 mkdir -p "$root/usr/lib/node_modules/demo/nested"
 printf 'js\n' > "$root/usr/lib/node_modules/demo/nested/x.js"
+# A symlink to a directory must stay one entry (the -L guard): expanding it
+# would duplicate the target tree under the link's name.
+ln -s demo "$root/usr/lib/node_modules/demo-link"
+printf '%s\n' "$root/usr/lib/node_modules/demo-link" >> "$root/var/lib/dpkg/extras"
 
 # Home capture: a .profile.d hook and a nested config file.
 mkdir -p "$root/home/dev/.profile.d" "$root/home/dev/.config/tool"
@@ -128,6 +132,9 @@ check_member "etc/apt/sources.list.d/ros2.list"
 check_absent "etc/apt/keyrings/missing.gpg"
 # A declared directory extra expands to its whole tree (npm globals).
 check_member "usr/lib/node_modules/demo/nested/x.js"
+# …but a symlinked directory is captured as the link alone.
+check_member "usr/lib/node_modules/demo-link"
+check_absent "usr/lib/node_modules/demo-link/nested/x.js"
 printf 'extras union test passed\n'
 
 # --- 5: home capture incl. the ~/.profile.d hook --------------------------------

@@ -19,7 +19,6 @@
 # extra: /usr/lib/node_modules/react-dom
 # extra: /usr/lib/node_modules/react-icons
 # extra: /usr/lib/node_modules/sharp
-# extra: /usr/lib/node_modules/@img
 USER root
 ENV NODE_PATH=/usr/lib/node_modules
 RUN apt-get update && apt-get install -y --no-install-recommends \

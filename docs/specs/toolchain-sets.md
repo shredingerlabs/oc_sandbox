@@ -31,7 +31,7 @@ Rationale: #182 (layout, naming, collisions), #184 (disposition, preserve list),
 
 ## 2. Recipe grammar and lint
 
-One file per toolchain; parseable as Dockerfile text. Allowed: `RUN`, `ENV`, `USER`, comments, `# extra: <absolute path>` lines (one per line, collected into the dump's extras input). Everything else is a **lint error**: `ARG` (bakes out-of-band state invisible to the content hash — the CACHEBUST lesson), `COPY`, `WORKDIR`, `ENTRYPOINT` (the composition footer owns it), unknown directives.
+One file per toolchain; parseable as Dockerfile text. Allowed: `RUN`, `ENV`, `USER`, comments, `# extra: <absolute path>` lines (one per line, collected into the dump's extras input; a declared directory expands to its whole tree, so an npm global is declared by its top dir). Everything else is a **lint error**: `ARG` (bakes out-of-band state invisible to the content hash — the CACHEBUST lesson), `COPY`, `WORKDIR`, `ENTRYPOINT` (the composition footer owns it), unknown directives.
 
 - **User switching**: monotonic root→dev; a switch-back is a lint error. The generator injects `USER root` before the fragment and again before the dump step, so dev-ending fragments are safe.
 - **ENV**: literal values only; `ENV PATH` is a lint error; direct writes to `~/.profile`/`~/.bashrc` are lint errors. PATH additions ride base's `~/.profile.d/*.sh` hook — fragments write per-id files with unique names (rust: `rustup --no-modify-path` + `~/.profile.d/rust.sh`; ros2's source line → `~/.profile.d/ros2.sh`). Base's dev skeleton gains the sourcing hook.
@@ -73,6 +73,8 @@ Rationale: #182 (grammar, pins, discovery), #189 (lint-refusal cases as tests).
 | `mcp-tools` | pip mcp; npm @modelcontextprotocol/sdk, /server, /inspector + `NODE_PATH` — MCP authoring toolchains (mcp-builder) |
 | `ocr` | apt tesseract-ocr (eng, deu, osd), poppler-utils; pip pytesseract, pdf2image, pillow — OCR for the pdf skill, self-contained |
 
+`office-docs` and `ocr` deliberately re-install packages their neighbours also ship (pandas/numpy/pillow/openpyxl vs `python-science`, poppler-utils vs `pdf-tools`): self-containment wins over a `shared:` marker. A set holding both sides of an overlap (writing + latex) fails the §5 contest check and assembles full canonical — correct, just not incremental.
+
 **Base keeps (fixed, not a unit)**: ca-certificates, curl, wget, git, python3, python3-pip, python3-venv, jq, unzip, openssh-client, pulseaudio-utils, gh; **pinned** glab / opencode / codebase-memory-mcp; pip pytest pytest-cov; node runtime + npm + mcp-searxng; dev user + safe.directory; the `GLAB_CONFIG_DIR`/`GH_CONFIG_DIR` ENVs (moved web → base). Base purge: compilers → `cpp`; usbutils/libusb → `usb`; gnupg → transient recipe deps. Accepted consequence: only sets containing `cpp` have native compilers — shipped units install wheels/prebuilts, and a *runtime* pip/npm build needing a compiler fails on non-cpp sets until `cpp` is added.
 
 **Edition bundles** (also the legacy migration mapping):
@@ -97,7 +99,7 @@ Rationale: #181 (catalog, base purge, bundles), #183 pt 11 (HIL rule).
 
 The generated component Dockerfile: `FROM opencode-sandbox-base:<hash12>` → `USER root` → the recipe fragment → re-injected `USER root` → the **dump step** (a shared helper script, injected — never fragment boilerplate):
 
-- **Payload archive** = `dpkg -L` of packages newly installed by the fragment (status diff against a pre-fragment snapshot) ∪ pip RECORD paths ∪ the fragment's declared `# extra:` paths ∪ the whole of `/home/dev`. Tar requirements surfaced by the rig: `--no-recursion` (dpkg -L lists dirs; base-files owns `/`) and an existence filter (dpkg -L lists path-excluded docs/man/locale files).
+- **Payload archive** = `dpkg -L` of packages newly installed by the fragment (status diff against a pre-fragment snapshot) ∪ pip RECORD paths ∪ the fragment's declared `# extra:` paths (a declared directory expands recursively — an npm global tree is captured by its top dir) ∪ the whole of `/home/dev`. Tar requirements surfaced by the rig: `--no-recursion` (dpkg -L lists dirs; base-files owns `/`) and an existence filter (dpkg -L lists path-excluded docs/man/locale files).
 - **PM-state dump** = the dpkg status file + `/var/lib/dpkg/info` entries, for the stanza-union merge.
 - **Label `tc.pkgs`** = that member's normalized dpkg + pip package names (the contest-check input, §5).
 - **Tag** `opencode-sandbox-tc-<id>:<hash12>`, hash over the recipe content + the base recipe hash (a base bump re-addresses every component).

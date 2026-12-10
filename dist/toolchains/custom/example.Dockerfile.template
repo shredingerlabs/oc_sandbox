@@ -11,7 +11,9 @@
 #   - Allowed directives: RUN, ENV, USER, comments, and
 #     '# extra: <absolute path>' lines (files the payload dump must capture
 #     because dpkg/pip do not know them — e.g. manual /etc writes, npm
-#     globals, tar-extracted binaries).
+#     globals, tar-extracted binaries). A declared directory is captured
+#     recursively, so an npm global tree is declared by its top dir
+#     (# extra: /usr/lib/node_modules/<pkg>).
 #   - ARG, COPY, WORKDIR and ENTRYPOINT are refused: ARG hides out-of-band
 #     state from the content hash, COPY has no build context, and the
 #     composition footer owns the rest.
@@ -43,7 +45,9 @@
 # RUN pip3 install --break-system-packages --no-cache-dir \
 #         requests==2.32.3
 #
-# # --- npm globals (exact pins required; declare module + bin as extras) -------
+# # --- npm globals (exact pins required; the top dir is one extra, bins are
+# #     more) -------------------------------------------------------------------
+# # extra: /usr/lib/node_modules/markdown-it
 # RUN npm install -g markdown-it@14.1.0
 #
 # # --- PATH additions ride the ~/.profile.d hook, never ENV PATH ----------------

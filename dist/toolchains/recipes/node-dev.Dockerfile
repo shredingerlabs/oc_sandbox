@@ -14,6 +14,9 @@
 # extra: /usr/bin/jest
 # extra: /usr/bin/pnpm
 # extra: /usr/bin/pnpx
+# Each extra above names a whole npm tree; the dump captures a declared
+# directory recursively, so this recipe's content bump re-addresses the
+# component that predates that fix.
 USER root
 RUN npm install -g \
         typescript@7.0.2 \

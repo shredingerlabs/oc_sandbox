@@ -10,6 +10,9 @@
 # extra: /usr/bin/playwright
 # extra: /usr/bin/playwright-core
 # extra: /usr/local/share/playwright-browsers
+# The module trees and the browsers dir are whole trees; the dump captures a
+# declared directory recursively, so this recipe's content bump re-addresses
+# the component that predates that fix (its old payload held the dirs empty).
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/playwright-browsers \
     PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=0

@@ -189,7 +189,7 @@ cmd_dump() {
       rel="$(_strip_root "$root" "$(_norm_abs "$entry")")"
       if [[ -d "$root/$rel" && ! -L "$root/$rel" ]]; then
         while IFS= read -r -d '' p; do
-          _strip_root "$root" "$p" | tr '\n' '\0' >> "$list"
+          printf '%s\0' "$(_strip_root "$root" "$p")" >> "$list"
         done < <(find "$root/$rel" -print0)
       else
         printf '%s\0' "$rel" >> "$list"
