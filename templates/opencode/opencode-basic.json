@@ -1,0 +1,38 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "experimental": {
+    "location_idle_timeout": false
+  },
+  "permissions": [
+    { "action": "external_directory", "resource": "/tmp/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/home/dev/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/local/share/playwright-browsers/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/opt/picoscope/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/usr/local/lib/python3.12/dist-packages/picosdk/*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "/home/dev/.git_local/*", "effect": "deny" },
+    { "action": "read", "resource": "/home/dev/.local/share/opencode/credentials/*", "effect": "deny" },
+    { "action": "read", "resource": "/home/dev/.local/share/opencode/auth.json", "effect": "deny" },
+    { "action": "read", "resource": "/home/dev/.ssh/*", "effect": "deny" },
+    { "action": "read", "resource": "/home/dev/.config/opencode/service.json", "effect": "deny" },
+    { "action": "shell", "resource": "gh auth token *", "effect": "deny" },
+    { "action": "shell", "resource": "git credential fill *", "effect": "deny" }
+  ],
+  "websearch": {
+    "provider": "random"
+  },
+  "mcp": {
+    "servers": {
+      "codebase-memory-mcp": {
+        "type": "local",
+        "command": ["/usr/local/bin/codebase-memory-mcp"],
+        "environment": { "HOME": "/home/dev" }
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      }
+    }
+  }
+}
