@@ -98,9 +98,12 @@ a plain-URL fallback appears when pairing fails.
 
 The workspace cards carry the start buttons **Console / OpenCode / Web**
 (Console and OpenCode are Advanced-display buttons; Standard shows Web) —
-start + access in one click. When a workspace is opened while its container
+start + access in one click. A workspace whose toolchain set carries
+`pi-agent` gets an additional Advanced-display **Pi** button between
+OpenCode and Console, opening the Pi TUI in a host terminal window. When a
+workspace is opened while its container
 is already running, the chosen
-variant is entered directly: `opencode`/`console` open a host terminal window
+variant is entered directly: `opencode`/`console`/`pi` open a host terminal window
 (`podman exec` inside; on a headless/SSH machine the browser shows the exact
 copyable command instead). A console session is
 an independent bash shell attached
