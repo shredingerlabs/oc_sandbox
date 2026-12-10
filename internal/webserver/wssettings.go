@@ -705,6 +705,14 @@ func vcsCredScriptArgs(kind, token, host, root string, replace bool) []string {
 	return args
 }
 
+// hasPiAgent — the single "is this a Pi workspace" predicate: reports
+// whether a toolchain id set (the stored set or a creation selection)
+// carries pi-agent — the same gating condition that keeps the .pi_data
+// mount off non-Pi workspaces (#218/#219).
+func hasPiAgent(toolchains []string) bool {
+	return slices.Contains(toolchains, "pi-agent")
+}
+
 // piInStoredSet reads the workspace's stored toolchain set (sandboxcfg's
 // bash-fallback semantics: the toolchains key, else the legacy
 // container_edition expanded via the manifest bundle map) and reports
@@ -717,7 +725,7 @@ func piInStoredSet(s *Server, root string) bool {
 	if err != nil {
 		return false
 	}
-	return slices.Contains(cfg.Toolchains, "pi-agent")
+	return hasPiAgent(cfg.Toolchains)
 }
 
 // handleWsProvidersPost serves POST /workspaces/{name}/providers (§9:

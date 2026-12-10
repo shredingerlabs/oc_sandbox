@@ -102,11 +102,11 @@ the OpenCode background service (v2) permanently on port 4096, published on
 fresh one-time sign-in link (`opencode pair`) in a new tab within the click —
 a plain-URL fallback appears when pairing fails.
 
-The workspace cards carry the start buttons **Console / OpenCode / Web**
+The workspace cards carry the start buttons **Web / OpenCode / Pi / Console**
 (Console and OpenCode are Advanced-display buttons; Standard shows Web) —
-start + access in one click. A workspace whose toolchain set carries
-`pi-agent` gets an additional Advanced-display **Pi** button between
-OpenCode and Console, opening the Pi TUI in a host terminal window. When a
+start + access in one click. The Advanced-display **Pi** button appears
+only when the toolchain set carries `pi-agent` — between OpenCode and
+Console, opening the Pi TUI in a host terminal window. When a
 workspace is opened while its container
 is already running, the chosen
 variant is entered directly: `opencode`/`console`/`pi` open a host terminal window

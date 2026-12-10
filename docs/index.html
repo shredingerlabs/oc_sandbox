@@ -507,7 +507,7 @@ Nutzung sortiert, Favoriten stehen oben, und statt des Pfads zeigt die Karte
 das Datum der letzten Nutzung — relativ: <code>never used</code>,
 <code>just now</code>, <code>n min ago</code>, <code>nh ago</code>,
 <code>nd ago</code>, sonst <code>on YYYY-MM-DD</code>). Jede Karte trägt die
-Start-Buttons <strong>Web / OpenCode / Console</strong> — Start + Zugriff in
+Start-Buttons <strong>Web / OpenCode / Pi / Console</strong> — Start + Zugriff in
 einem Klick (OpenCode und Console nur im Advanced-Modus):</p>
 
 <img src="screenshots/workspaces-open.png" alt="Workspace → Open: Karten mit Start-Buttons und Favoriten">
@@ -515,6 +515,8 @@ einem Klick (OpenCode und Console nur im Advanced-Modus):</p>
 <ul>
   <li><strong>Web</strong> – OpenCode im Browser (nächster Abschnitt)</li>
   <li><strong>OpenCode</strong> – OpenCode-TUI in einem Host-Terminal-Fenster</li>
+  <li><strong>Pi</strong> – Pi-TUI in einem Host-Terminal-Fenster (nur wenn das
+      Toolchain-Set <code>pi-agent</code> enthält, siehe unten)</li>
   <li><strong>Console</strong> – interaktive Shell im Container, dort z.B.
       <code>opencode</code> eintippen</li>
 </ul>
@@ -610,7 +612,7 @@ Installation standardmäßig angelegt; per <code>--no_symlinks</code> /
 
 <table>
   <tr><th>Menüpunkt</th><th>Funktion</th></tr>
-  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (Favoriten oben; nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im Advanced-Modus; der <strong>Pi</strong>-Button erscheint, wenn das Toolchain-Set <code>pi-agent</code> enthält).</td></tr>
+  <tr><td><strong>Workspace → Open</strong></td><td>Registriertes Workspace auswählen und starten – Workspace-Karten (Favoriten oben; nach letzter Nutzung sortiert; statt des Pfads zeigt die Karte das Datum der letzten Nutzung) mit Start-Buttons <strong>Web / OpenCode / Pi / Console</strong> (OpenCode/Console nur im Advanced-Modus; der <strong>Pi</strong>-Button erscheint, wenn das Toolchain-Set <code>pi-agent</code> enthält).</td></tr>
   <tr><td><strong>Workspace → New</strong></td><td>Workspace neu anlegen (Wizard aus Abschnitt 5.3).</td></tr>
   <tr><td><strong>Settings → Images</strong></td><td>Images bauen (<code>● cached</code> / <code>○ not cached</code> bei Base und Komponenten, <code>● built</code> bei Set-/Infra-Bildern) und löschen (<code>● in use</code> / <code>○ unused</code>, mit Größen); Rezept-Editor (Advanced).</td></tr>
   <tr><td><strong>Settings → Containers</strong></td><td>Container <strong>Start / Stop / Delete</strong> (fehlt das Set-Image, bietet der Start <code>Build now</code> / <code>Build later</code> / <code>Go back</code>).</td></tr>
@@ -654,7 +656,7 @@ automatisch die Ports 4096–4196 durch.</p>
 
 <p>Beim Zugriff auf ein laufendes Workspace dockt die WebUI über
 <code>podman exec</code> an: Jede Workspace-Karte hat Start-Buttons
-<strong>Web / OpenCode / Console</strong> (OpenCode/Console nur im
+<strong>Web / OpenCode / Pi / Console</strong> (OpenCode/Console nur im
 Advanced-Modus; der <strong>Pi</strong>-Button erscheint, wenn das
 Toolchain-Set <code>pi-agent</code> enthält – er öffnet die Pi-TUI in einem
 Host-Terminal-Fenster) – Start + Zugriff in einem Klick. Eine
