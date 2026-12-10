@@ -626,8 +626,8 @@ pi_fetch_model_ids() {
   local auth=()
   [[ -n "$token" ]] && auth=(-H "Authorization: Bearer ${token}")
   local body
-  body=$(curl -fsS --max-time "${PI_MODELS_TIMEOUT:-8}" "${auth[@]}" "${base}/models" 2>/dev/null) ||
-    body=$(curl -fsS --max-time "${PI_MODELS_TIMEOUT:-8}" "${auth[@]}" "$base" 2>/dev/null) ||
+  body=$(curl -fsS --max-time 8 "${auth[@]}" "${base}/models" 2>/dev/null) ||
+    body=$(curl -fsS --max-time 8 "${auth[@]}" "$base" 2>/dev/null) ||
     return 1
   local ids
   ids=$(printf '%s' "$body" | jq -e '
@@ -635,6 +635,20 @@ pi_fetch_model_ids() {
     | sort_by(.id)' 2>/dev/null) || return 1
   [[ "$ids" == "[]" ]] && return 1
   printf '%s' "$ids"
+}
+
+# pi_write_atomic <path> <content> — the shared write-if-changed writer for
+# the mirror files: replaces <path> (mktemp + mv, chmod 600) only when the
+# content differs, so repeated seeds are idempotent and user mtime
+# churn-free.
+pi_write_atomic() {
+  local file="$1" doc="$2"
+  [[ -f "$file" ]] && [[ "$(cat "$file" 2>/dev/null)" == "$doc" ]] && return 0
+  local temp_file
+  temp_file=$(mktemp "${file}.tmp.XXXXXX")
+  printf '%s\n' "$doc" > "$temp_file"
+  mv -f -- "$temp_file" "$file"
+  chmod 600 "$file"
 }
 
 # pi_ensure_symlink <link-path> <target> — creates or replaces a mirror
@@ -714,7 +728,12 @@ pi_ensure_symlink() {
 cmd_pi_config() {
   local workspace_path="${1:-}"
   [[ -n "$workspace_path" ]] || die "Usage: $0 pi-config <workspace-root>" 2
-  command -v jq >/dev/null 2>&1 || return 0
+  # A missing jq skips the seed — warned, never a start blocker (the same
+  # retry-on-next-start contract as the failure path in start.sh).
+  command -v jq >/dev/null 2>&1 || {
+    echo "Warning: pi-config skipped — jq missing; it retries on the next start." >&2
+    return 0
+  }
   validate_workspace_root "$workspace_path"
 
   local sb_cfg="${workspace_path}/.opencode_config/sandbox_config.json"
@@ -803,13 +822,7 @@ cmd_pi_config() {
 
   local doc
   doc=$(printf '%s' "$out" | jq -c '{providers: .}') || die "Serializing the Pi mirror failed"
-  if [[ ! -f "$models_file" ]] || [[ "$(cat "$models_file" 2>/dev/null)" != "$doc" ]]; then
-    local temp_file
-    temp_file=$(mktemp "${models_file}.tmp.XXXXXX")
-    printf '%s\n' "$doc" > "$temp_file"
-    mv -f -- "$temp_file" "$models_file"
-    chmod 600 "$models_file"
-  fi
+  pi_write_atomic "$models_file" "$doc"
 
   # The managed-id ledger (space-separated ids): the ownership record
   # that separates seeder-written entries from hand-added ones.
@@ -860,13 +873,7 @@ cmd_pi_config() {
   local mcp_doc
   mcp_doc=$(printf '%s' "$mcp_out" | jq -c '{"$schema": "https://pi.dev/schemas/mcp.schema.json", mcpServers: .}') ||
     die "Serializing the Pi MCP mirror failed"
-  if [[ ! -f "$mcp_file" ]] || [[ "$(cat "$mcp_file" 2>/dev/null)" != "$mcp_doc" ]]; then
-    local mcp_tmp
-    mcp_tmp=$(mktemp "${mcp_file}.tmp.XXXXXX")
-    printf '%s\n' "$mcp_doc" > "$mcp_tmp"
-    mv -f -- "$mcp_tmp" "$mcp_file"
-    chmod 600 "$mcp_file"
-  fi
+  pi_write_atomic "$mcp_file" "$mcp_doc"
 
   local mcp_ledger_new
   mcp_ledger_new="$(jq -r 'keys | join(" ")' <<<"$mcp_managed")"

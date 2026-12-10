@@ -347,7 +347,7 @@ func (s *Server) cardFor(e registry.Workspace, mode string) cardView {
 	c.Proxy = cfg.UseProxy
 	c.SearchMode = cfg.SearchMode
 	c.Stt = c.Running && cfg.UseStt
-	c.Pi = cfg.Resolved && slices.Contains(cfg.Toolchains, "pi-agent") // #218: the Pi button rides the stored set
+	c.Pi = cfg.Resolved && hasPiAgent(cfg.Toolchains) // #218: the Pi button rides the stored set
 	c.SetupRetry = !cfg.SetupComplete && !hasSession // recovery actions reappear (§11)
 	return c
 }
