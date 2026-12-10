@@ -27,6 +27,13 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# The in-container mount path of the OpenCode config dir (start.sh
+# mounts .opencode_config there). Symlink targets must be the
+# IN-CONTAINER paths: they dangle harmlessly on the host, where the
+# seeder runs, and resolve where Pi runs. PI_OPENCODE_CONFIG_DIR exists
+# only so the tests can point the mirror at a temporary fake.
+PI_OPENCODE_CONFIG_DIR="${PI_OPENCODE_CONFIG_DIR:-/home/dev/.config/opencode}"
+
 die() {
   echo "Error: $1" >&2
   exit "${2:-1}"
@@ -630,8 +637,27 @@ pi_fetch_model_ids() {
   printf '%s' "$ids"
 }
 
-# cmd_pi_config seeds the Pi config mirror (#219): .pi_data/models.json
-# with one provider entry per opencode.json provider — the same
+# pi_ensure_symlink <link-path> <target> — creates or replaces a mirror
+# symlink so it points exactly at <target>. A symlink is seeder-owned
+# infrastructure: replacing it deletes nothing. A real file or
+# directory in the way is user data — it stays untouched (the mirror
+# never overwrites user files) and a warning points at the conflict.
+pi_ensure_symlink() {
+  local link="$1" target="$2"
+  if [[ -L "$link" ]]; then
+    [[ "$(readlink -- "$link")" == "$target" ]] && return 0
+    rm -- "$link"
+  elif [[ -e "$link" ]]; then
+    echo "Warning: ${link} exists and is not a symlink — left untouched (the mirror does not overwrite user files)." >&2
+    return 0
+  fi
+  ln -s -- "$target" "$link"
+}
+
+# cmd_pi_config seeds the Pi config mirror (#219/#220), all inside
+# .pi_data (mounted as Pi's agent dir /home/dev/.pi/agent):
+#
+# models.json — one provider entry per opencode.json provider — the same
 # provider id, baseUrl = settings.baseURL, the OpenAI-compatible
 # "openai-completions" api, and an apiKey expressed as a `!cat`
 # reference to the already-mounted OpenCode credential file (Pi
@@ -642,17 +668,49 @@ pi_fetch_model_ids() {
 # the seed. A provider without a credential file seeds without an
 # apiKey.
 #
+# mcp.json (#220) — MCP parity with OpenCode, shapes verified against
+# Pi 1.9.0 (schemas/mcp.schema.json + docs/mcp.md in the npm tarball):
+# top level { $schema, mcpServers }; codebase-memory-mcp (OpenCode's
+# local server converted per Pi's OpenCode conversion table: command
+# array -> command string, environment -> env) and context7 (remote ->
+# URL entry) always; searxng-mcp exactly when opencode.json carries it
+# — search-mode seeds it there before this seeder runs at the same
+# call site, so the mirror tracks every search_mode change and the
+# agents stay in lockstep. OpenCode's websearch built-in is an OpenCode
+# tool, not an MCP server — never seeded. Pi's project config (.pi/
+# under the working dir) is deliberately NOT seeded: project config
+# loads only after project trust, so seeding the agent dir only keeps
+# Pi's project-trust prompt away entirely.
+#
+# Symlinks (#220) — skills/ and AGENTS.md into the mounted OpenCode
+# config dir (in-container paths; they dangle harmlessly on the host):
+# one source of truth, so a skill or instruction added/edited on the
+# OpenCode side (e.g. by the first-run setup's skills stage) is visible
+# to Pi on the next start without re-seeding. init-workspace.sh seeds
+# the kind-specific template AS .opencode_config/AGENTS.md for every
+# workspace kind (chat copies AGENTS_chat.md there, pkm the pkm
+# AGENTS.md), so the single AGENTS.md path is the workspace's
+# instructions for every kind. A fresh/adopted workspace that does not
+# have the targets yet still gets the links — they resolve once the
+# OpenCode side seeds the files.
+#
 # Gating: the stored toolchain set (sandbox_config.json toolchains key,
 # spec §10) must contain pi-agent — the same condition that gates the
 # .pi_data mount in start.sh. A legacy container_edition can never
 # carry pi-agent (it joins no shipped bundle), so the legacy read is a
 # no-op; a missing/foreign config is one too.
 #
-# Mirror ownership: managed entries (tracked in the ledger
-# .pi_data/.managed-providers) track the OpenCode side — a provider
-# removed from opencode.json disappears from the mirror — while
-# entries the user hand-added to models.json survive every re-seed
-# untouched. Idempotent: written only when the content changes.
+# Mirror ownership: managed entries (tracked in the ledgers
+# .pi_data/.managed-providers and .pi_data/.managed-mcp-servers) track
+# the OpenCode side — a provider removed from opencode.json disappears
+# from the mirror, a search_mode switch away from searxng removes the
+# SearXNG entry (the mirror tracks the OpenCode side: search-mode drops
+# it from opencode.json, the seeder follows) — while entries the user
+# hand-added to models.json or
+# mcp.json survive every re-seed untouched. Idempotent: written only
+# when the content changes; symlinks are replaced only when their
+# target differs (a real file or directory in the way is user data and
+# stays).
 cmd_pi_config() {
   local workspace_path="${1:-}"
   [[ -n "$workspace_path" ]] || die "Usage: $0 pi-config <workspace-root>" 2
@@ -761,6 +819,67 @@ cmd_pi_config() {
     printf '%s\n' "$ledger_new" > "$ledger_file"
     chmod 600 "$ledger_file"
   fi
+
+  # --- mcp.json (#220): MCP parity with OpenCode -----------------------------------
+  # The gate is the OpenCode side's applied state: searxng-mcp is
+  # mirrored exactly when opencode.json carries it — search-mode writes
+  # it there before this seeder runs at the same call site (start.sh),
+  # so the mirror tracks every search_mode change and the agents stay in
+  # lockstep. The managed set: the two always-on servers + searxng-mcp
+  # when present. Managed entries are refreshed every seed; stale
+  # managed entries (the SearXNG MCP removed on the OpenCode side) are
+  # removed; entries the user hand-added to mcp.json survive untouched.
+  local mcp_file="${pi_dir}/mcp.json"
+  local mcp_ledger="${pi_dir}/.managed-mcp-servers"
+  local mcp_managed='{"codebase-memory-mcp": {"command": "/usr/local/bin/codebase-memory-mcp", "env": {"HOME": "/home/dev"}}, "context7": {"url": "https://mcp.context7.com/mcp"}}'
+  if [[ -f "$config_file" ]] && jq -e '.mcp.servers? // {} | has("searxng-mcp")' "$config_file" >/dev/null 2>&1; then
+    mcp_managed=$(jq -c '. + {"searxng-mcp": {"command": "mcp-searxng"}}' <<<"$mcp_managed")
+  fi
+
+  local mcp_prev="{}"
+  if [[ -f "$mcp_file" ]]; then
+    mcp_prev=$(jq -c '.mcpServers // {}' "$mcp_file" 2>/dev/null) || mcp_prev="{}"
+  fi
+  local mcp_managed_now=""
+  [[ -f "$mcp_ledger" ]] && mcp_managed_now="$(< "$mcp_ledger")"
+
+  local mcp_out="$mcp_prev"
+  if [[ -n "$mcp_managed_now" ]]; then
+    local msrv msvrs=()
+    read -ra msvrs <<< "$mcp_managed_now"
+    for msrv in "${msvrs[@]}"; do
+      if ! jq -e --arg id "$msrv" 'has($id)' <<<"$mcp_managed" >/dev/null 2>&1; then
+        mcp_out=$(jq -c --arg id "$msrv" 'del(.[$id])' <<<"$mcp_out") ||
+          die "Removing the stale ${msrv} MCP mirror entry failed"
+      fi
+    done
+  fi
+  mcp_out=$(jq -c --argjson managed "$mcp_managed" '. + $managed' <<<"$mcp_out") ||
+    die "Merging the managed MCP mirror entries failed"
+
+  local mcp_doc
+  mcp_doc=$(printf '%s' "$mcp_out" | jq -c '{"$schema": "https://pi.dev/schemas/mcp.schema.json", mcpServers: .}') ||
+    die "Serializing the Pi MCP mirror failed"
+  if [[ ! -f "$mcp_file" ]] || [[ "$(cat "$mcp_file" 2>/dev/null)" != "$mcp_doc" ]]; then
+    local mcp_tmp
+    mcp_tmp=$(mktemp "${mcp_file}.tmp.XXXXXX")
+    printf '%s\n' "$mcp_doc" > "$mcp_tmp"
+    mv -f -- "$mcp_tmp" "$mcp_file"
+    chmod 600 "$mcp_file"
+  fi
+
+  local mcp_ledger_new
+  mcp_ledger_new="$(jq -r 'keys | join(" ")' <<<"$mcp_managed")"
+  if [[ "$mcp_ledger_new" != "$mcp_managed_now" ]]; then
+    printf '%s\n' "$mcp_ledger_new" > "$mcp_ledger"
+    chmod 600 "$mcp_ledger"
+  fi
+
+  # --- shared skills + instructions (#220): symlinks into the mounted
+  # OpenCode config dir (in-container paths — see pi_ensure_symlink and
+  # the function comment above).
+  pi_ensure_symlink "${pi_dir}/skills" "${PI_OPENCODE_CONFIG_DIR}/skills"
+  pi_ensure_symlink "${pi_dir}/AGENTS.md" "${PI_OPENCODE_CONFIG_DIR}/AGENTS.md"
 }
 
 main() {

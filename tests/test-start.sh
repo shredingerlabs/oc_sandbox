@@ -467,9 +467,24 @@ jq -e '.providers.piws.api == "openai-completions"' "$pi_models" >/dev/null
 jq -e '.providers.piws.apiKey == "!cat /home/dev/.local/share/opencode/credentials/piws"' "$pi_models" >/dev/null
 jq -e '.providers.piws.models == []' "$pi_models" >/dev/null
 
+# MCP parity + shared symlinks (#220): mcp.json seeded with the
+# always-on two (the fixture's opencode.json carries no searxng-mcp —
+# default websearch), the symlinks target the in-container OpenCode
+# config dir mount, and no .pi/ project dir exists in the workspace
+# (nothing waits on Pi's project trust).
+pi_mcp="$pi_root/.pi_data/mcp.json"
+jq -e 'keys == ["$schema","mcpServers"]' "$pi_mcp" >/dev/null
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$pi_mcp" >/dev/null
+jq -e '.mcpServers["codebase-memory-mcp"] == {"command":"/usr/local/bin/codebase-memory-mcp","env":{"HOME":"/home/dev"}}' "$pi_mcp" >/dev/null
+jq -e '.mcpServers.context7 == {"url":"https://mcp.context7.com/mcp"}' "$pi_mcp" >/dev/null
+[[ "$(readlink "$pi_root/.pi_data/skills")" == "/home/dev/.config/opencode/skills" ]]
+[[ "$(readlink "$pi_root/.pi_data/AGENTS.md")" == "/home/dev/.config/opencode/AGENTS.md" ]]
+[[ ! -e "$pi_root/workspace/.pi" ]]
+
 # Re-creation: every start re-seeds idempotently and keeps the mount —
-# the persisted file survives without re-entry.
+# the persisted files survive without re-entry.
 pi_models_before="$(cat "$pi_models")"
+pi_mcp_before="$(cat "$pi_mcp")"
 : > "$PODMAN_LOG"
 if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --detach > /dev/null 2>&1; then
   printf 'start script failed with mocked podman (pi-agent re-creation start)\n' >&2
@@ -477,6 +492,28 @@ if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent
 fi
 pi_mount_check
 [[ "$(cat "$pi_models")" == "$pi_models_before" ]]
+[[ "$(cat "$pi_mcp")" == "$pi_mcp_before" ]]
+
+# A searxng start: search-mode seeds searxng-mcp into opencode.json and
+# the Pi mirror follows it (Pi gets the SearXNG MCP in searxng mode).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --search_mode searxng --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (pi-agent searxng start)\n' >&2
+  exit 1
+fi
+pi_mount_check
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","searxng-mcp"]' "$pi_mcp" >/dev/null
+jq -e '.mcpServers["searxng-mcp"] == {"command":"mcp-searxng"}' "$pi_mcp" >/dev/null
+
+# Back to websearch: search-mode drops the SearXNG MCP from opencode.json
+# and the mirror tracks the removal; the always-on two stay.
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (pi-agent websearch start)\n' >&2
+  exit 1
+fi
+jq -e '.mcp.servers["searxng-mcp"] | not' "$pi_root/.opencode_config/opencode.json" >/dev/null
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$pi_mcp" >/dev/null
 
 # Deselecting pi-agent removes the mount on the next start (the dir may
 # stay — nothing mounts it).
