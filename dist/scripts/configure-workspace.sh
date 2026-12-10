@@ -20,6 +20,7 @@
 #   ai-provider-remove <workspace-root> --id <i>
 #   search-mode <workspace-root> --mode <none|websearch|searxng>
 #   migrate-opencode-config <workspace-root>
+#   pi-config <workspace-root>
 #
 # Exit codes: 0 success, 1 error, 2 usage error.
 #
@@ -594,6 +595,174 @@ cmd_ai_provider_remove() {
   fi
 }
 
+# pi_credential_ref mirrors credential_file_ref — the container view of
+# a provider's credential file, the path Pi's `!cat` apiKey executes
+# against (the OpenCode data dir is already mounted at that path when
+# the sandbox runs).
+pi_credential_ref() {
+  credential_file_ref "$1"
+}
+
+# pi_fetch_model_ids <endpoint> <token> — fetches the OpenAI-compatible
+# model listing (GET <endpoint>/models; a failed request retries the
+# bare base) with a bearer token when one is given, and prints the
+# filtered ids as a JSON array. The exclusion mirrors OpenCode's
+# modelsDiscovery excludeBy regexp (the opencode-config block above):
+# embedding/rerank models are not usable chat models. Any failure —
+# timeout, non-2xx, unparsable body, empty listing — prints nothing and
+# returns nonzero, so the caller keeps the previous list and never
+# fails the seed.
+pi_fetch_model_ids() {
+  local endpoint="$1" token="$2"
+  command -v curl >/dev/null 2>&1 || return 1
+  local base="${endpoint%/}"
+  local auth=()
+  [[ -n "$token" ]] && auth=(-H "Authorization: Bearer ${token}")
+  local body
+  body=$(curl -fsS --max-time "${PI_MODELS_TIMEOUT:-8}" "${auth[@]}" "${base}/models" 2>/dev/null) ||
+    body=$(curl -fsS --max-time "${PI_MODELS_TIMEOUT:-8}" "${auth[@]}" "$base" 2>/dev/null) ||
+    return 1
+  local ids
+  ids=$(printf '%s' "$body" | jq -e '
+    [try (.data[]? | select(((.id // "") | test("embed|e5-|bge-|gte-|nomic-|instructor|rerank")) | not) | {id: .id})]
+    | sort_by(.id)' 2>/dev/null) || return 1
+  [[ "$ids" == "[]" ]] && return 1
+  printf '%s' "$ids"
+}
+
+# cmd_pi_config seeds the Pi config mirror (#219): .pi_data/models.json
+# with one provider entry per opencode.json provider — the same
+# provider id, baseUrl = settings.baseURL, the OpenAI-compatible
+# "openai-completions" api, and an apiKey expressed as a `!cat`
+# reference to the already-mounted OpenCode credential file (Pi
+# executes it at request time, uncached — token rotations apply without
+# re-seeding, no second secret copy). Model ids are fetched from the
+# provider endpoint (pi_fetch_model_ids above); a failed or unreachable
+# fetch keeps the previous list (empty on first seed) and never fails
+# the seed. A provider without a credential file seeds without an
+# apiKey.
+#
+# Gating: the stored toolchain set (sandbox_config.json toolchains key,
+# spec §10) must contain pi-agent — the same condition that gates the
+# .pi_data mount in start.sh. A legacy container_edition can never
+# carry pi-agent (it joins no shipped bundle), so the legacy read is a
+# no-op; a missing/foreign config is one too.
+#
+# Mirror ownership: managed entries (tracked in the ledger
+# .pi_data/.managed-providers) track the OpenCode side — a provider
+# removed from opencode.json disappears from the mirror — while
+# entries the user hand-added to models.json survive every re-seed
+# untouched. Idempotent: written only when the content changes.
+cmd_pi_config() {
+  local workspace_path="${1:-}"
+  [[ -n "$workspace_path" ]] || die "Usage: $0 pi-config <workspace-root>" 2
+  command -v jq >/dev/null 2>&1 || return 0
+  validate_workspace_root "$workspace_path"
+
+  local sb_cfg="${workspace_path}/.opencode_config/sandbox_config.json"
+  [[ -f "$sb_cfg" ]] || return 0
+  jq -e '.toolchains? // [] | index("pi-agent")' "$sb_cfg" >/dev/null 2>&1 || return 0
+
+  local pi_dir="${workspace_path}/.pi_data"
+  local models_file="${pi_dir}/models.json"
+  local ledger_file="${pi_dir}/.managed-providers"
+  local config_file="${workspace_path}/.opencode_config/opencode.json"
+  local cred_dir="${workspace_path}/.opencode_data/credentials"
+  mkdir -p "$pi_dir"
+  chmod 700 "$pi_dir"
+
+  # The previous mirror (the keep-last-list source and the hand-added
+  # survivor pool); an unparsable file reads empty.
+  local prev="{}"
+  if [[ -f "$models_file" ]]; then
+    prev=$(jq -c '.providers // {}' "$models_file" 2>/dev/null) || prev="{}"
+  fi
+
+  # The OpenCode side: the provider ids the mirror tracks.
+  local oc_ids="[]"
+  if [[ -f "$config_file" ]]; then
+    oc_ids=$(jq -c '[.providers? // {} | keys[]] | sort' "$config_file" 2>/dev/null) || oc_ids="[]"
+  fi
+  local managed_now=""
+  [[ -f "$ledger_file" ]] && managed_now="$(< "$ledger_file")"
+
+  # out starts from the previous providers: hand-added entries (not in
+  # opencode.json, never managed) survive untouched; managed entries
+  # are refreshed below; stale managed entries are dropped last.
+  local out="$prev"
+  local managed_new=()
+  local id
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    managed_new+=("$id")
+    local endpoint=""
+    if [[ -f "$config_file" ]]; then
+      endpoint=$(jq -r --arg id "$id" '.providers[$id].settings.baseURL // empty' "$config_file" 2>/dev/null) || endpoint=""
+    fi
+    local api_ref=""
+    local cred_file="${cred_dir}/${id}"
+    if [[ -f "$cred_file" ]]; then
+      api_ref="!cat $(pi_credential_ref "$id")"
+    fi
+    # The model list: last good list by default (empty on first seed),
+    # refreshed by the fetch when the endpoint answers.
+    local models_json="[]"
+    if jq -e --arg id "$id" 'has($id)' <<<"$prev" >/dev/null 2>&1; then
+      models_json=$(jq -c --arg id "$id" '.[$id].models // []' <<<"$prev" 2>/dev/null) || models_json="[]"
+    fi
+    if [[ -n "$endpoint" ]]; then
+      local token=""
+      [[ -f "$cred_file" ]] && token="$(< "$cred_file")"
+      local fetched=""
+      fetched=$(pi_fetch_model_ids "$endpoint" "$token") || fetched=""
+      if [[ -n "$fetched" ]]; then
+        models_json="$fetched"
+      else
+        echo "Warning: fetching ${id}'s model list failed — the previous list stays in the mirror." >&2
+      fi
+    fi
+    local entry
+    entry=$(jq -n --arg baseUrl "$endpoint" --arg apiRef "$api_ref" --argjson models "$models_json" '
+      ((if ($baseUrl | length) > 0 then {baseUrl: $baseUrl} else {} end)
+       + {api: "openai-completions"}
+       + (if ($apiRef | length) > 0 then {apiKey: $apiRef} else {} end)
+       + {models: $models})') || die "Building the ${id} mirror entry failed"
+    out=$(jq -c --arg id "$id" --argjson entry "$entry" '.[$id] = $entry' <<<"$out") ||
+      die "Merging the ${id} mirror entry failed"
+  done < <(printf '%s' "$oc_ids" | jq -r '.[]')
+
+  # Managed entries whose provider left opencode.json are removed from
+  # the mirror (the mirror tracks the OpenCode side).
+  if [[ -n "$managed_now" ]]; then
+    local mid mids=()
+    read -ra mids <<< "$managed_now"
+    for mid in "${mids[@]}"; do
+      if ! printf '%s' "$oc_ids" | jq -e --arg id "$mid" 'index($id)' >/dev/null 2>&1; then
+        out=$(jq -c --arg id "$mid" 'del(.[$id])' <<<"$out") || die "Removing the stale ${mid} mirror entry failed"
+      fi
+    done
+  fi
+
+  local doc
+  doc=$(printf '%s' "$out" | jq -c '{providers: .}') || die "Serializing the Pi mirror failed"
+  if [[ ! -f "$models_file" ]] || [[ "$(cat "$models_file" 2>/dev/null)" != "$doc" ]]; then
+    local temp_file
+    temp_file=$(mktemp "${models_file}.tmp.XXXXXX")
+    printf '%s\n' "$doc" > "$temp_file"
+    mv -f -- "$temp_file" "$models_file"
+    chmod 600 "$models_file"
+  fi
+
+  # The managed-id ledger (space-separated ids): the ownership record
+  # that separates seeder-written entries from hand-added ones.
+  local ledger_new
+  ledger_new="$(IFS=' '; echo "${managed_new[*]:-}")"
+  if [[ "$ledger_new" != "$managed_now" ]]; then
+    printf '%s\n' "$ledger_new" > "$ledger_file"
+    chmod 600 "$ledger_file"
+  fi
+}
+
 main() {
   local subcommand="${1:-}"
   shift 2>/dev/null || true
@@ -606,6 +775,7 @@ main() {
     search-mode) cmd_search_mode "$@" ;;
     ai-provider-remove) cmd_ai_provider_remove "$@" ;;
     migrate-opencode-config) cmd_migrate_opencode_config "$@" ;;
+    pi-config) cmd_pi_config "$@" ;;
     -h|--help|help|"") usage ;;
     *) die "Unknown subcommand: ${subcommand} (see --help)" 2 ;;
   esac
