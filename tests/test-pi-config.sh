@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 #
-# Tests for configure-workspace.sh pi-config (#219): the Pi AI-provider
+# Tests for configure-workspace.sh pi-config (#219/#220): the Pi AI-provider
 # mirror — .pi_data/models.json shape (same provider id, endpoint,
 # OpenAI-compatible api, apiKey as a !cat reference to the mounted
 # credential file), model fetch against a stub endpoint (success writes
 # ids with the embedding/rerank exclusions applied; unreachable keeps
 # the previous list and never fails), mirror ownership (removed
 # provider's entry disappears, hand-added entries survive), the empty
-# default, idempotence, and the pi-agent gating.
+# default, idempotence, and the pi-agent gating. #220 adds the MCP
+# parity mirror (.pi_data/mcp.json: codebase-memory-mcp + context7
+# always, searxng-mcp exactly when search_mode=searxng; shapes verified
+# against Pi 1.9.0's mcp.schema.json) and the shared-skills/instructions
+# symlinks into the OpenCode config dir.
 #
 set -euo pipefail
 
@@ -36,6 +40,13 @@ set_provider() {
   jq --arg id "$id" --arg e "$endpoint" \
     '.providers[$id] = {name: $id, settings: {baseURL: $e}}' "$file" > "$file.tmp" \
     && mv "$file.tmp" "$file"
+}
+
+# set_search_mode flips the OpenCode side through the real search-mode
+# subcommand (the pairing pi-config mirrors: search-mode seeds/removes
+# searxng-mcp in opencode.json, pi-config follows).
+set_search_mode() {
+  bash "$CONF_SCRIPT" search-mode "$1" --mode "$2"
 }
 
 # set_cred writes the provider's credential file (the ai-provider
@@ -212,5 +223,125 @@ set_cred "$root" bare "stub-token"
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '[.providers.bare.models[].id] == ["bare-1"]' "$root/.pi_data/models.json" >/dev/null \
   || fail "a /v1/models 404 must retry the bare base"
+
+# --- mcp.json (#220): MCP parity with OpenCode ------------------------------------
+# codebase-memory-mcp (OpenCode's local server converted per Pi's
+# OpenCode conversion table: command array -> command string, environment
+# -> env) and context7 (remote -> URL entry) are always seeded;
+# searxng-mcp exactly when the stored search_mode is searxng; OpenCode's
+# websearch built-in is an OpenCode tool, not an MCP server — never
+# seeded. Shapes verified against Pi 1.9.0's mcp.schema.json (npm pack
+# @earendil-works/pi-coding-agent@1.9.0, schemas/mcp.schema.json): top
+# level { $schema, mcpServers } with additionalProperties false; a
+# stdio entry takes command (string) + args (array) + env (object); a
+# URL entry takes url (string); the optional `type` is omitted (a
+# command selects stdio, a url selects streamable HTTP).
+root=$(new_root mcp)
+bash "$CONF_SCRIPT" pi-config "$root" || fail "pi-config failed seeding mcp.json"
+mcp="$root/.pi_data/mcp.json"
+[[ -f "$mcp" ]] || fail "no .pi_data/mcp.json seeded"
+[[ "$(stat -c '%a' "$mcp")" == "600" ]] || fail "mcp.json must be chmod 600"
+jq -e 'keys == ["$schema","mcpServers"]' "$mcp" >/dev/null \
+  || fail "mcp.json top level must be exactly { \$schema, mcpServers }"
+jq -e '."$schema" == "https://pi.dev/schemas/mcp.schema.json"' "$mcp" >/dev/null \
+  || fail "mcp.json must pin Pi's own schema"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
+  || fail "the always-on servers are codebase-memory-mcp + context7 (no searxng in websearch mode)"
+jq -e '.mcpServers["codebase-memory-mcp"] == {"command":"/usr/local/bin/codebase-memory-mcp","env":{"HOME":"/home/dev"}}' "$mcp" >/dev/null \
+  || fail "codebase-memory-mcp must be the converted stdio entry (command string + env)"
+jq -e '.mcpServers.context7 == {"url":"https://mcp.context7.com/mcp"}' "$mcp" >/dev/null \
+  || fail "context7 must be the converted URL entry"
+
+# Pi's project config (.pi/ under the working dir) is never seeded:
+# project config loads only after project trust — the agent dir keeps
+# the project-trust prompt away entirely.
+[[ ! -e "$root/workspace/.pi" ]] || fail "the seeder must not create .pi/ in the workspace (project trust)"
+[[ ! -e "$root/.pi" ]] || fail "the seeder must not create .pi/ in the workspace root"
+
+# search_mode=searxng: the OpenCode side (the real search-mode seeder)
+# carries searxng-mcp; pi-config mirrors it with the same shape
+# (mcp-searxng).
+set_search_mode "$root" searxng
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","searxng-mcp"]' "$mcp" >/dev/null \
+  || fail "searxng mode must add searxng-mcp beside the always-on two"
+jq -e '.mcpServers["searxng-mcp"] == {"command":"mcp-searxng"}' "$mcp" >/dev/null \
+  || fail "searxng-mcp must be the local stdio entry {\"command\":\"mcp-searxng\"}"
+
+# A search_mode switch away from searxng removes the SearXNG entry (the
+# mirror tracks the OpenCode side); the always-on two stay. none and
+# websearch behave the same.
+set_search_mode "$root" none
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
+  || fail "switching search_mode away from searxng must remove searxng-mcp"
+set_search_mode "$root" websearch
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
+  || fail "websearch mode must not seed searxng-mcp (no Pi equivalent of the built-in)"
+
+# Ownership: a hand-added MCP server survives every re-seed; a
+# managed entry deleted by hand is re-seeded (the seeder owns it).
+jq '.mcpServers["hand-mcp"] = {"command":"my-mcp"}' "$mcp" > "$mcp.tmp" && mv "$mcp.tmp" "$mcp"
+jq 'del(.mcpServers["codebase-memory-mcp"])' "$mcp" > "$mcp.tmp" && mv "$mcp.tmp" "$mcp"
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers["hand-mcp"] == {"command":"my-mcp"}' "$mcp" >/dev/null \
+  || fail "a hand-added MCP server must survive the re-seed"
+jq -e '.mcpServers | has("codebase-memory-mcp")' "$mcp" >/dev/null \
+  || fail "a managed (always-on) entry must be re-seeded when hand-deleted"
+
+# mcp.json idempotence: an unchanged mirror is not rewritten.
+touch -d "2026-01-01" "$mcp"
+bash "$CONF_SCRIPT" pi-config "$root"
+[[ "$(stat -c '%y' "$mcp")" == "2026-01-01 00:00:00.000000000 +0000" ]] \
+  || fail "an unchanged mcp.json must not be rewritten (idempotence)"
+
+# --- shared skills + AGENTS.md symlinks (#220) -------------------------------------
+# The links point INTO the mounted OpenCode config dir (the in-container
+# paths; they dangle harmlessly on the host). PI_OPENCODE_CONFIG_DIR
+# exists only for the tests: it swaps the in-container mount path for a
+# fake so the read-through check can resolve here.
+root=$(new_root symlinks)
+export PI_OPENCODE_CONFIG_DIR="$root/.opencode_config"
+bash "$CONF_SCRIPT" pi-config "$root" || fail "pi-config failed seeding the symlinks"
+[[ "$(readlink "$root/.pi_data/skills")" == "$root/.opencode_config/skills" ]] \
+  || fail "skills must be a symlink into the OpenCode config dir"
+[[ "$(readlink "$root/.pi_data/AGENTS.md")" == "$root/.opencode_config/AGENTS.md" ]] \
+  || fail "AGENTS.md must be a symlink into the OpenCode config dir"
+# Read-through: the links are created even when the OpenCode side has
+# not seeded the targets yet (fresh/adopted workspace) — they resolve
+# once the files appear, without a re-seed ("visible on the next start").
+mkdir -p "$root/.opencode_config/skills/new-skill"
+printf '# The Skill\n' > "$root/.opencode_config/skills/new-skill/SKILL.md"
+printf '# Instructions\n' > "$root/.opencode_config/AGENTS.md"
+[[ "$(cat "$root/.pi_data/skills/new-skill/SKILL.md")" == "# The Skill" ]] \
+  || fail "a skill added on the OpenCode side must be readable through the symlink"
+[[ "$(cat "$root/.pi_data/AGENTS.md")" == "# Instructions" ]] \
+  || fail "the instructions must be readable through the symlink"
+# Idempotence: the same target is not replaced; a wrong-target symlink
+# is corrected; a real file/dir in the way is user data — left untouched.
+[[ "$(readlink "$root/.pi_data/skills")" == "$root/.opencode_config/skills" ]] \
+  || fail "the skills symlink target must stay stable across re-seeds"
+ln -sf "$root/.opencode_data" "$root/.pi_data/skills"
+bash "$CONF_SCRIPT" pi-config "$root"
+[[ "$(readlink "$root/.pi_data/skills")" == "$root/.opencode_config/skills" ]] \
+  || fail "a wrong-target symlink must be corrected on the next seed"
+rm "$root/.pi_data/skills" # the test replaces the link with a real file
+printf 'user skills live here' > "$root/.pi_data/skills"
+bash "$CONF_SCRIPT" pi-config "$root" || fail "a regular file in the way must not fail the seed"
+[[ "$(cat "$root/.pi_data/skills")" == "user skills live here" ]] \
+  || fail "a real file in the way must be left untouched (never delete user files)"
+[[ "$(readlink "$root/.pi_data/AGENTS.md")" == "$root/.opencode_config/AGENTS.md" ]] \
+  || fail "the AGENTS.md symlink must be unaffected by the skills collision"
+unset PI_OPENCODE_CONFIG_DIR
+
+# Default (no PI_OPENCODE_CONFIG_DIR): the targets are the fixed
+# in-container mount paths from start.sh.
+root=$(new_root default-targets)
+bash "$CONF_SCRIPT" pi-config "$root"
+[[ "$(readlink "$root/.pi_data/skills")" == "/home/dev/.config/opencode/skills" ]] \
+  || fail "the skills symlink must target the in-container OpenCode config dir by default"
+[[ "$(readlink "$root/.pi_data/AGENTS.md")" == "/home/dev/.config/opencode/AGENTS.md" ]] \
+  || fail "the AGENTS.md symlink must target the in-container OpenCode config dir by default"
 
 printf 'pi-config tests passed\n'
