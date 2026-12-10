@@ -141,7 +141,10 @@ The **Toolchain set** row offers the manifest bundles as chips (chat/pkm
 rendered "base only"); a bundle preselects the toolchain multi-select
 under it (Advanced-only: flat alphabetical list with live cached
 markers, invalid units disabled with their reason, "n of m selected"
-header) — editing the multi-select reads **Custom**.
+header) — editing the multi-select reads **Custom**. The shipped
+`pi-agent` unit (the Pi coding agent) joins no bundle: it appears only
+in this Advanced multi-select, never through bundle chips or the
+Standard preselect (see [Pi Agent](#pi-agent-pi-agent)).
 
 While the selection's set image is missing, an **Image build** row
 offers **Build now** / **Build later** (default: Build now) with the
@@ -192,7 +195,11 @@ running enters it directly: `opencode`/`console`/`pi` open a host terminal windo
 `cmd.exe` interop on WSL), `web` opens the OpenCode web UI — the background
 service runs on port 4096, published on `127.0.0.1`; **Web** announces a fresh
 one-time sign-in link (via `opencode pair`) that opens in a new tab within
-the click, with a plain-URL fallback when pairing fails.
+the click, with a plain-URL fallback when pairing fails. If the stored set
+has changed under a running container, the start surfaces the set-mismatch
+prompt instead; on the Pi variant it offers **Switch** and **Cancel** only —
+"Use current" could land on a container whose image predates `pi-agent` and
+lacks the `pi` binary.
 
 ![Workspace → Open: favorite and registered cards with start buttons](docs/screenshots/workspaces-open.png)
 
@@ -344,6 +351,62 @@ list of build-time source hosts, for restricted-host administrators:
 Infra-only (the shared infrastructure images build outside
 `build-images.sh`'s §7 contract — same build-time-only rule):
 `dl-cdn.alpinelinux.org`, `huggingface.co`.
+
+## Pi Agent (`pi-agent`)
+
+The shipped toolchain `pi-agent` adds Pi — the coding-agent CLI
+(`@earendil-works/pi-coding-agent`, npm-pinned, installed with
+`--ignore-scripts`) — as a second agent next to OpenCode. It is the 25th
+catalog unit and joins no bundle: it appears only in the Advanced-display
+toolchain multi-select of the New Workspace wizard and Workspace Settings
+(and via `start.sh --toolchains pi-agent`); Standard mode never offers it,
+and `pkm` workspaces (pinned to the empty set) never carry it. The recipe
+bakes `PI_OFFLINE=1` into the image — Pi makes no pi.dev calls at startup,
+so startup stays deterministic behind the proxy, and updates arrive only
+through the pinned recipe (the update-flow rewrites). Its build-time
+assertion requires Node ≥ 22.19 (the base ships a floating Node 22.x), so
+an older base fails the build loudly instead of degrading at run time.
+A workspace whose stored toolchain set contains `pi-agent` gets:
+
+- the card's **Pi** start button (see [Open Workspace](#open-workspace)) —
+  it opens the Pi TUI in a host terminal window, with the copyable
+  `podman exec` fallback on headless machines;
+- the **config mirror**: the workspace root's `.pi_data` directory is
+  Pi's persistent agent dir, mounted at `/home/dev/.pi/agent` in the
+  container only while `pi-agent` is in the stored set, so Pi's config,
+  sessions and trust state survive every container re-creation. At every
+  start a seeder keeps it in sync with what OpenCode already has:
+  - **providers** — one entry per workspace provider in `models.json`,
+    same ids and endpoints, the OpenAI-compatible `openai-completions`
+    api, and the apiKey written as a `!cat` reference to the
+    already-mounted OpenCode credential file that Pi executes at request
+    time — no second secret copy, and token rotations apply without any
+    re-seed;
+  - **models** — the model list is fetched from the provider endpoint at
+    creation, at every provider add/edit/remove, and at every container
+    start (embedding/rerank models excluded); an unreachable endpoint
+    keeps the last good list and never blocks the start;
+  - **MCP servers** — the same set OpenCode gets: `codebase-memory-mcp`
+    and Context7 always, the SearXNG MCP exactly when the workspace's
+    search mode is `searxng`;
+  - **skills and AGENTS.md** — shared through symlinks into the mounted
+    OpenCode config dir: one source of truth, and a skill added later
+    (e.g. by the first-run setup) is visible to Pi on the next start
+    without re-seeding;
+  - **ownership** — entries the seeder manages are tracked in
+    `.pi_data/.managed-providers` / `.managed-mcp-servers` and follow the
+    OpenCode side, while anything you add to Pi's config by hand survives
+    every re-seed untouched.
+
+First-run setup stays OpenCode exactly as today: Pi is additive, the
+skills stage always launches OpenCode, and Pi never needs the project
+trust prompt (nothing Pi-relevant lives in the working directory). Pi has
+no permission system — inside the sandbox it can read the mounted VCS
+credentials that OpenCode's secret-deny rules guard. That is accepted:
+`pi-agent` is an Advanced-only feature with the same exposure as a console
+session (ADR-0048). Removing `pi-agent` from the set removes the Pi button
+and the `.pi_data` mount on the next start; the mirror directory itself
+stays on the host until you delete it.
 
 ## HIL Mode
 
@@ -580,6 +643,10 @@ echo "$(id -un):20:1" | sudo tee -a /etc/subgid
   OpenCode auth, `service.json`) and shell denies on token-printing commands
   (`gh auth token`, `git credential fill`); an accident guard seeded to
   existing workspaces by the config migration, not an exfiltration boundary
+- Pi Agent has no permission system — inside the sandbox it can read the
+  mounted VCS credentials and provider tokens those deny rules guard from
+  OpenCode. Accepted, not fixed: `pi-agent` is Advanced-only and carries
+  console-session-equivalent exposure (see ADR-0048)
 - Per-workspace git keys, git identity, and OpenCode login without script edits
 - SSH-key and git-credential permissions are checked at start
 - Optional network egress via proxy allowlist (the WebUI's Settings → Proxy,
