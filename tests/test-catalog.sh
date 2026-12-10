@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shipped toolchain catalog (spec toolchain-sets §3, ticket #197): the 24
+# The shipped toolchain catalog (spec toolchain-sets §3, ticket #197): the 25
 # unit recipes, the 9 edition bundles, and the custom/ example template.
 # Verifies the shipped tree through the shipped lint/discovery seam
 # (dist/scripts/toolchains.sh) against the §3 tables as the source of truth.
@@ -15,7 +15,7 @@ spec_units=(
   cpp rust java go node-dev playwright
   arm-embedded arduino platformio micropython picoscope pyvisa usb
   ros2 octave python-science latex pdf-tools pandoc fonts libreoffice
-  office-docs mcp-tools ocr
+  office-docs mcp-tools ocr pi-agent
 )
 
 # The §3 edition→bundle table — name<TAB>space-separated members, as literals.
@@ -38,7 +38,7 @@ unit_status() { discover | awk -F'\t' -v id="$1" '$1 == "unit" && $2 == id { pri
 bundle_field() { discover | awk -F'\t' -v n="$1" '$1 == "bundle" && $2 == n { print $4 }'; }
 warnings() { discover | awk -F'\t' '$1 == "warning" { print }'; }
 
-# --- 1: recipes/ holds exactly the 24 §3 ids, lowercase [a-z0-9-] -------------
+# --- 1: recipes/ holds exactly the 25 §3 ids, lowercase [a-z0-9-] -------------
 found="$(cd "$root/recipes" && ls -1 *.Dockerfile 2>/dev/null | sed 's/\.Dockerfile$//' | sort)" \
   || fail "recipes/ is missing or unreadable"
 expected="$(printf '%s\n' "${spec_units[@]}" | sort)"
@@ -48,7 +48,7 @@ expected:
 $expected"
 bad_id="$(printf '%s\n' "${spec_units[@]}" | grep -vE '^[a-z0-9-]+$' || true)"
 [[ -z "$bad_id" ]] || fail "ids outside [a-z0-9-]: $bad_id"
-printf 'recipes/ ids match the §3 unit table (24 units)\n'
+printf 'recipes/ ids match the §3 unit table (25 units)\n'
 
 # --- 2: every shipped recipe lints clean and discovers as a valid unit --------
 for id in "${spec_units[@]}"; do
@@ -60,7 +60,7 @@ $out"
   [[ "$(unit_status "$id")" == "valid" ]] \
     || fail "recipe '$id' does not discover as a valid unit"
 done
-printf 'all 24 recipes lint clean and discover valid\n'
+printf 'all 25 recipes lint clean and discover valid\n'
 
 # --- 3: discovery is warning-free ---------------------------------------------
 w="$(warnings)"
@@ -120,15 +120,15 @@ custom_recipes="$(cd "$root/custom" && ls -1 *.Dockerfile 2>/dev/null || true)"
 $custom_recipes"
 printf 'custom/ example template ships inert and lint-clean\n'
 
-# --- 8: discovery lists exactly 24 units + 9 bundles ----------------------------
+# --- 8: discovery lists exactly 25 units + 9 bundles ----------------------------
 units="$(discover | awk -F'\t' '$1 == "unit" { print $2 }' | sort)"
 [[ "$units" == "$expected" ]] \
-  || fail "discovery does not list exactly the 24 §3 units:
+  || fail "discovery does not list exactly the 25 §3 units:
 $units"
 bundles="$(discover | awk -F'\t' '$1 == "bundle" { print $2 }' | sort)"
 [[ "$bundles" == "$(printf '%s\n' "${spec_bundles[@]}" | cut -f1 | sort)" ]] \
   || fail "discovery does not list exactly the 9 §3 bundles:
 $bundles"
-printf 'discovery lists exactly 24 units + 9 bundles\n'
+printf 'discovery lists exactly 25 units + 9 bundles\n'
 
 printf 'test-catalog: all checks passed\n'

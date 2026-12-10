@@ -60,3 +60,4 @@ ocr	tesseract --version
 ocr	tesseract --list-langs | grep -qx eng
 ocr	tesseract --list-langs | grep -qx deu
 ocr	python3 -c 'import pytesseract, pdf2image, PIL'
+pi-agent	pi --version
