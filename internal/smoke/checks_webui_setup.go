@@ -198,7 +198,7 @@ func checkWebUISetup(home, root string) Item {
 	cmd := spawnFor("setup-alpha")
 	for _, want := range []string{
 		"podman exec -it --user dev opencode-sandbox-",
-		`opencode --prompt "run the skill /setup-matt-pocock-skills using the skill tool"`,
+		`opencode --prompt "@setup-matt-pocock-skills"`,
 		"; printf '%s' $? > ",
 	} {
 		if !strings.Contains(cmd, want) {
@@ -310,7 +310,7 @@ func checkWebUISetup(home, root string) Item {
 	headless.on = false
 	for _, want := range []string{
 		`data-act="setup-copy"`,
-		"/setup-matt-pocock-skills using the skill tool",
+		"@setup-matt-pocock-skills",
 		"printf",
 		"no terminal window available",
 	} {
