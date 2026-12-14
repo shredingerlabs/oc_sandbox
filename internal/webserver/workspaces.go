@@ -128,23 +128,24 @@ var glyphFuncs = template.FuncMap{"seticon": func() template.HTML { return iconS
 
 // cardView is the template data of one workspace card.
 type cardView struct {
-	Name       string
-	OpID       int    // op id of the in-flight op (start response) — line events match it
-	Label      string // derived bundle name chip (exact member-match), else "Custom"
-	Hue        string // the matching bundle's hue (CSS --ed), "" → the neutral accent
-	Subtitle   string // member list tooltip ("n toolchains: …"), base only, or the unresolved reason
-	Hil        bool   // HIL chip: hil_mode recorded in the modes
-	Proxy      bool   // advanced-only chips: stored truth straight from sandbox_config
-	Offline    bool
-	CBMUI      bool
-	SearchMode string // shown in Advanced when not "none"
-	Running    bool   // registry container_status "running"
-	Stt        bool   // mic button: a running dictation-enabled workspace (stored truth; the click resolves the live port)
-	LastUsed   string // relative date ("2h ago"), "never used" when unset
-	Pi         bool   // Pi start button: the stored toolchain set carries pi-agent (#218)
-	Advanced   bool   // display mode: reveals the stored value chips
-	Busy       bool   // an op is queued/running for this workspace
-	Favorite   bool   // star glyph truth (#174): stored registry favorite flag
+	Name      string
+	OpID      int    // op id of the in-flight op (start response) — line events match it
+	Label     string // derived bundle name chip (exact member-match), else "Custom"
+	Hue       string // the matching bundle's hue (CSS --ed), "" → the neutral accent
+	Subtitle  string // member list tooltip ("n toolchains: …"), base only, or the unresolved reason
+	Hil       bool   // HIL chip: hil_mode recorded in the modes
+	Proxy     bool   // advanced-only chips: stored truth straight from sandbox_config
+	Offline   bool
+	CBMUI     bool
+	Websearch bool // advanced-only chips: the effective add-on booleans (ADR 0049)
+	Searxng   bool
+	Running   bool   // registry container_status "running"
+	Stt       bool   // mic button: a running dictation-enabled workspace (stored truth; the click resolves the live port)
+	LastUsed  string // relative date ("2h ago"), "never used" when unset
+	Pi        bool   // Pi start button: the stored toolchain set carries pi-agent (#218)
+	Advanced  bool   // display mode: reveals the stored value chips
+	Busy      bool   // an op is queued/running for this workspace
+	Favorite  bool   // star glyph truth (#174): stored registry favorite flag
 
 	// First-run setup (#161, spec §11): the skills slot renders while a
 	// session holds; the recovery row reappears for an incomplete setup.
@@ -204,7 +205,8 @@ var wsTemplate = template.Must(template.New("ws").
       {{if .Proxy}}<span class="chip" data-chip="proxy">proxy</span>{{end}}
       {{if .Offline}}<span class="chip" data-chip="offline">offline</span>{{end}}
       {{if .CBMUI}}<span class="chip" data-chip="cbm">CBM</span>{{end}}
-      {{if and .SearchMode (ne .SearchMode "none")}}<span class="chip" data-chip="search">{{.SearchMode}}</span>{{end}}
+      {{if .Websearch}}<span class="chip" data-chip="search">OpenCode Websearch</span>{{end}}
+      {{if .Searxng}}<span class="chip" data-chip="search">SearXNG</span>{{end}}
     {{end}}
   </div>
   {{if .Busy}}<div class="busy" data-busy>working — queued behind the running op</div>{{end}}
@@ -358,10 +360,11 @@ func (s *Server) cardFor(e registry.Workspace, mode string) cardView {
 		}
 	}
 	c.Proxy = cfg.UseProxy
-	c.SearchMode = cfg.SearchMode
+	c.Websearch = cfg.UseWebsearch // effective booleans: the legacy lazy read rides #228
+	c.Searxng = cfg.UseSearxng
 	c.Stt = c.Running && cfg.UseStt
 	c.Pi = cfg.Resolved && hasPiAgent(cfg.Toolchains) // #218: the Pi button rides the stored set
-	c.SetupRetry = !cfg.SetupComplete && !hasSession // recovery actions reappear (§11)
+	c.SetupRetry = !cfg.SetupComplete && !hasSession  // recovery actions reappear (§11)
 	return c
 }
 
