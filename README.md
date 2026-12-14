@@ -106,181 +106,20 @@ the update banner when an update is available.
 
 ![The Open screen in dark theme](docs/screenshots/workspaces-open-dark.png)
 
-| Screen                                   | Function                                                                                                                                                                                                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Screen                                   | Function                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Workspace → Open**                     | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Web / OpenCode / Pi / Console** (Console/OpenCode/Pi Advanced-only; Pi only when the toolchain set carries `pi-agent`), gear, restart, stop, and dictation-sidecar access while running |
-| **Workspace → New**                      | Create a workspace (the wizard below)                                                                                                                                                                                                                        |
-| **Settings → Workspace Settings**        | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list                                                                                                             |
-| **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                         |
-| **Settings → Import Workspace**          | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                                                                                                         |
-| **Settings → Images**                    | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced)                                                            |
-| **Settings → Containers**                | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back)                                                                         |
-| **Settings → Export / Restore Config**   | Named config backup round trip (advanced-only)                                                                                                                                                                                                               |
-| **Settings → Update / Uninstall**        | Update card (§ update below) and the typed-`uninstall` wizard                                                                                                                                                                                                |
-| **Settings → Proxy**                     | Per-workspace proxy member: start/stop/rebuild and the inline allowlist editor (advanced-only)                                                                                                                                                               |
+| **Workspace → New**                      | Create a workspace — see the Starting Guide                                                                                                                                                                                                                                                                             |
+| **Settings → Workspace Settings**        | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list                                                                                                                                                                        |
+| **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                                                                                    |
+| **Settings → Import Workspace**          | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                                                                                                                                                                    |
+| **Settings → Images**                    | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced)                                                                                                                       |
+| **Settings → Containers**                | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back)                                                                                                                                    |
+| **Settings → Export / Restore Config**   | Named config backup round trip (advanced-only)                                                                                                                                                                                                                                                                          |
+| **Settings → Update / Uninstall**        | Update card and the typed-`uninstall` wizard                                                                                                                                                                                                                                                                            |
+| **Settings → Proxy**                     | Per-workspace proxy member: start/stop/rebuild and the inline allowlist editor (advanced-only)                                                                                                                                                                                                                          |
 
-### New Workspace
-
-**Hint:** Create your VCS tracker and AI-provider entries under Settings → VCS
-Tracker / AI-Provider **before** creating a workspace — or later, then attach
-them in Settings → Workspace Settings. The wizard only picks from the catalogs
-(an empty catalog leaves `none` as the only choice).
-
-The wizard is a single form: it asks for the **workspace source** ("Blank
-Workspace" or "From Repo" — clones happen inside the container during first-run
-setup), the **workspace name** (derived from the repo URL on From Repo, still
-editable) and creates the workspace root under your workspaces root.
-
-The **Agent** row picks the workspace kind: `Code` (default) or chat/PKM
-variants (PKM pins the toolchain set to base only — un-pinning restores
-the prior selection). 
-
-![Toolchain set chips and the Advanced toolchain multi-select](docs/screenshots/new-workspace-advanced.png)
-
-The **Toolchain set** row offers the manifest bundles as chips (chat/pkm
-rendered "base only"); a bundle preselects the toolchain multi-select
-under it (Advanced-only: flat alphabetical list with live cached
-markers, invalid units disabled with their reason, "n of m selected"
-header) — editing the multi-select reads **Custom**. The shipped
-`pi-agent` unit (the Pi coding agent) joins no bundle: it appears only
-in this Advanced multi-select, never through bundle chips or the
-Standard preselect (see [Pi Agent](#pi-agent-pi-agent)).
-
-While the selection's set image is missing, an **Image build** row
-offers **Build now** / **Build later** (default: Build now) with the
-honest cost line — how many toolchains need building, never time
-estimates. The create summary confirm shows the full plan before
-anything runs.
-
-The **AI provider** row offers `none` plus the
-AI-Provider catalog entries — a custom provider (name, OpenAI-compatible
-endpoint, token) is managed in Settings → AI-Provider, and the token you
-type is written to `opencode.json` v2 and `.opencode_data/credentials/`
-(see ADR-0022/0025). Replacing existing credentials is a Workspace
-Settings flow.
-
-The **Modes** row presets start-time flags (`use_proxy` / `offline` / `CBM-UI` / `HIL`,
-Advanced-only — selecting any hardware toolchain presets the HIL toggle,
-a preset, not a pin), **Dictation** is the per-workspace speech-to-text
-opt-in (Standard-visible, default off — see [Dictation](#dictation)),
-and **Search** (Advanced-only) picks the per-workspace web search:
-`websearch` (no API key), the SearXNG pod member, or none.
-
-![Modes, Dictation, and Search rows](docs/screenshots/new-workspace-modes-search.png)
-
-First-run setup runs automatically in the background (CBM configuration and
-initial code index, then —
-for `code` workspaces — interactive skills setup in a host terminal window;
-the window opens automatically when the skills stage arrives, `chat` and `pkm`
-workspaces skip the stage; on a headless/SSH machine the browser shows the
-exact copyable command instead). 
-
-![Skills setup asks AGENTS.md vs CLAUDE.md](docs/screenshots/opencode-skills-setup-agents-md.png)
-
-On failure the workspace card offers **Run setup** — a retry repeats only the incomplete 
-step — and, while a setup session is pending, **Cancel setup**; cancelling preserves
-partial progress. **OpenCode must be exited via `/exit`** on initial run.
-![OpenCode slash-command palette](docs/screenshots/opencode-command-palette.png)
-
-### Open Workspace
-
-Each workspace card carries the start buttons **Web / OpenCode / Pi / Console** —
-start + access in one click (Console and OpenCode are Advanced-display
-buttons; Standard shows Web). The **Pi** button (also Advanced-display,
-between OpenCode and Console) appears only when the toolchain set carries
-`pi-agent`: it opens the Pi TUI in a host terminal window.
-Opening a workspace whose container is already
-running enters it directly: `opencode`/`console`/`pi` open a host terminal window
-(Linux probe list with an `OC_SANDBOX_TERMINAL` override; Windows Terminal via
-`cmd.exe` interop on WSL), `web` opens the OpenCode web UI — the background
-service runs on port 4096, published on `127.0.0.1`; **Web** announces a fresh
-one-time sign-in link (via `opencode pair`) that opens in a new tab within
-the click, with a plain-URL fallback when pairing fails. If the stored set
-has changed under a running container, the start surfaces the set-mismatch
-prompt instead; on the Pi variant it offers **Switch** and **Cancel** only —
-"Use current" could land on a container whose image predates `pi-agent` and
-lacks the `pi` binary.
-
-![Workspace → Open: favorite and registered cards with start buttons](docs/screenshots/workspaces-open.png)
-
-Cards show the last active date relative — `never used`, `just now`,
-`n min ago`, `nh ago`, `nd ago`, older as `on YYYY-MM-DD` — instead of the
-workspace path. If a running container has no published web port, it is
-replaced by a verified `--start_web` restart (auto-adopt). A headless/SSH
-machine gets the exact copyable command in the browser instead, with the
-session pending until it completes in your own terminal.
-
-![A card queued behind a running op](docs/screenshots/workspaces-open-starting.png)
-
-### Workspace settings
-
-**Settings → Workspace Settings** re-edits the full stored set
-(toolchains, modes incl. HIL, VCS, AI provider, proxy toggle) for any
-registered workspace — including running containers — with the Standard/Advanced
-matrix: advanced-only rows (toolchain multi-select, modes, proxy, search)
-hide in Standard; the dictation switch stays visible in both.
-Changes are persisted to `sandbox_config.json` and apply on next container
-start, never live. Replacements of a running container (toolchain-mismatch
-switch, re-adopt) ask an extra confirm first — an agent mid-task is never
-killed silently.
-
-![Full Workspace Settings page](docs/screenshots/settings-workspace.png)
-
-### VCS login (re-login)
-
-**Workspace Settings → VCS Tracking** re-establishes a workspace's
-VCS credentials — expired/invalid token, switched account — without
-re-running the wizard: **New token login** pastes a token (a running container
-validates it with the in-container `gh`/`glab` CLI first; a rejection
-leaves the stored credentials untouched), **Re-login** keeps the stored
-credentials while the tracker moves, and **Web login**
-runs the browser device flow — the one-time code and verification link
-render inline while the container CLI polls until authorized
-(github/gitlab.com only; the button hides for own GitLab — those
-instances may need an admin OAuth app, so paste the token there). Both
-paths end in the same host-side
-credential files (`gh-cli/hosts.yml`, `glab-cli/config.yml` or
-`vcs/hosts.yml`, plus the git credential bridge). Login needs a running
-container; pasting works while stopped. See ADR-0035.
-
-### Update / Uninstall
-
-**Settings → Update** shows installed vs. latest release version, checks for
-updates at every server start (footer banner when available; "Check now" on
-demand), and runs the install script non-interactively, fetched fresh from the
-repository's `main` branch — `proxy/allowlist.txt` (kept after a prompt,
-default keep), `searxng/settings.yml`, `toolchains/custom/`,
-`toolchains/snapshots/`, and user configs are preserved; your legacy
-`Dockerfile.custom` is never touched (see the release notes for the porting
-recipe). Recipe rewrites arrive wholesale — `toolchains/recipes/`,
-`manifest.json`, and `base.Dockerfile` are overwritten (that is how pinned
-versions bump). While an update runs it is globally exclusive
-(no other operations); the live log streams in the browser. When applied, the
-banner clears, VERSION is re-read, and a "Update installed — restart
-oc-sandbox to apply" note appears — the restart is yours (the per-launch token
-never surprises you with reconnects), and restarting soon after an update is
-expected: between install and restart the old binary refuses against the new
-toolchains world. The update never builds anything; its
-completion runs an image GC pass that reclaims the toolchain images nothing
-derives from the current recipes anymore (containers keep theirs pinned), and
-the log pane carries the "reclaimed ~X GB" summary line.
-
-![Update card with prerelease available](docs/screenshots/settings-update.png)
-
-**Prerelease updates** (ADR-0046): while the latest GitHub prerelease (a
-release cut with the `--pre-release` flag — e.g. an rc) is strictly
-newer than the latest regular release, the Update card lists it
-with an **Update to prerelease** action behind a red warning confirm —
-prereleases may be unstable. From a prerelease install, the regular
-Update is the exit hatch: it offers the latest regular release whenever
-the versions differ, up or down (the footer badge stays lit until the
-stable release catches up, and a "Prerelease build" note stays on the
-card). The CLI equivalent of the prerelease path is
-`install.sh --version <tag>`.
-
-**Settings → Uninstall** runs a guided wizard (warning → options → typed
-`uninstall` confirmation). It removes only the installation, never workspace
-roots or user data. Details: `dist/scripts/uninstall.sh --help`.
+The workspace wizard, the settings screens, VCS re-login, and update / uninstall are covered step by step in the [Starting Guide](https://shredingerlabs.github.io/oc_sandbox/).
 
 ## Toolchain sets
 
@@ -298,6 +137,46 @@ Each toolchain is one pinned recipe file in `dist/toolchains/`:
 - `custom/` — your own recipes (never overwritten; a commented example
   template is recreated when the dir is empty). One file per toolchain,
   `RUN`/`ENV`/`USER` lines only, everything pinned (no floating `latest`).
+
+### The shipped toolchains
+
+Every workspace image starts from the **base** recipe; the toolchain units add
+their tools on top. Bundle memberships follow `manifest.json`; the exact
+version pins live in the recipe files (`base.Dockerfile`, `recipes/`) — the
+update-flow rewrites bump them, so they are not repeated here.
+
+| Toolchain            | Tools / packages                                                                                                     | Bundles         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `base` — every image | git, gh, glab, Python 3 + pip/venv, pytest + pytest-cov, Node 22 + npm, mcp-searxng, OpenCode, codebase-memory-mcp   | —               |
+| `arm-embedded`       | gcc-arm-none-eabi (bare-metal ARM cross toolchain), gdb-multiarch                                                    | embedded        |
+| `arduino`            | arduino-cli + arduino:avr / arduino:esp32 cores, simavr                                                              | embedded        |
+| `cpp`                | build-essential (gcc/g++/make), autotools, cmake, ninja-build, pkg-config, clang + clangd + lldb, gdb, gtest, catch2 | swdev           |
+| `fonts`              | Liberation + Noto core fonts                                                                                         | writing, latex  |
+| `go`                 | golang-go (apt suite pin)                                                                                            | swdev, embedded |
+| `java`               | OpenJDK 21, Maven                                                                                                    | swdev           |
+| `latex`              | TeX Live collections, latexmk, biber, chktex, latexdiff, dvipng, Pygments, tex-gyre, lmodern                         | latex           |
+| `libreoffice`        | the LibreOffice suite                                                                                                | writing         |
+| `mcp-tools`          | mcp Python SDK; @modelcontextprotocol/sdk + server + inspector (npm)                                                 | web             |
+| `micropython`        | mpremote, esptool (Espressif flashing)                                                                               | embedded        |
+| `node-dev`           | TypeScript, jest, pnpm, corepack, better-sqlite3 (npm globals)                                                       | web             |
+| `ocr`                | tesseract (eng/deu + osd), pytesseract, pdf2image, poppler-utils, Pillow                                             | writing         |
+| `octave`             | GNU Octave                                                                                                           | matlab          |
+| `office-docs`        | zip; python-pptx, pypdf, pdfplumber, reportlab, markitdown (pip); docx, pptxgenjs, react, sharp (npm)                | writing         |
+| `pandoc`             | pandoc                                                                                                               | writing, latex  |
+| `pdf-tools`          | ghostscript, poppler-utils, qpdf                                                                                     | writing, latex  |
+| `pi-agent`           | Pi coding agent (@earendil-works/pi-coding-agent, npm)                                                               | —               |
+| `picoscope`          | PicoTech libs (libps2000/2000a, libpicoipp), picoscope + picosdk (pip)                                               | embedded        |
+| `platformio`         | PlatformIO CLI                                                                                                       | embedded        |
+| `playwright`         | playwright (npm) + system deps, Chromium + Firefox browsers                                                          | web             |
+| `python-science`     | numpy, scipy, matplotlib, pandas, openpyxl, Pillow                                                                   | matlab, latex   |
+| `pyvisa`             | pyvisa, pyvisa-py, pyusb (VISA instrument I/O)                                                                       | embedded        |
+| `ros2`               | ROS 2 Jazzy ros-base, rviz2, CycloneDDS, rosdep, colcon, vcstool                                                     | ros2            |
+| `rust`               | rustup + pinned stable toolchain (rustc, cargo)                                                                      | swdev           |
+| `usb`                | usbutils, libusb-1.0-0                                                                                               | embedded        |
+
+The HIL hardware units are `arm-embedded`, `arduino`, `platformio`,
+`micropython`, `picoscope`, `pyvisa`, and `usb`; `pi-agent` (the Pi coding
+agent) joins no bundle — see [Pi Agent](#pi-agent-pi-agent).
 
 The Images screen lists the base image, one row per toolchain component, the
 label-enumerated set images, the shared infra images (`oc-searxng`, `oc-stt`)
@@ -356,19 +235,13 @@ Infra-only (the shared infrastructure images build outside
 
 The shipped toolchain `pi-agent` adds Pi — the coding-agent CLI
 (`@earendil-works/pi-coding-agent`, npm-pinned, installed with
-`--ignore-scripts`) — as a second agent next to OpenCode. It is the 25th
-catalog unit and joins no bundle: it appears only in the Advanced-display
-toolchain multi-select of the New Workspace wizard and Workspace Settings
-(and via `start.sh --toolchains pi-agent`); Standard mode never offers it,
-and `pkm` workspaces (pinned to the empty set) never carry it. The recipe
+`--ignore-scripts`) — as a second agent next to OpenCode. It appears only in the Advanced-display toolchain multi-select of the New Workspace wizard and Workspace Settings (and via `start.sh --toolchains pi-agent`); The recipe
 bakes `PI_OFFLINE=1` into the image — Pi makes no pi.dev calls at startup,
 so startup stays deterministic behind the proxy, and updates arrive only
-through the pinned recipe (the update-flow rewrites). Its build-time
-assertion requires Node ≥ 22.19 (the base ships a floating Node 22.x), so
-an older base fails the build loudly instead of degrading at run time.
+through the pinned recipe (the update-flow rewrites). 
 A workspace whose stored toolchain set contains `pi-agent` gets:
 
-- the card's **Pi** start button (see [Open Workspace](#open-workspace)) —
+- the card's **Pi** start button —
   it opens the Pi TUI in a host terminal window, with the copyable
   `podman exec` fallback on headless machines;
 - the **config mirror**: the workspace root's `.pi_data` directory is
@@ -458,11 +331,11 @@ Per session — normal (non-admin) PowerShell:
 usbipd attach --wsl --busid <busid> --auto-attach   # keep this window open
 ```
 
-| Event | bind | attach |
-|---|---|---|
-| Windows reboot | persists | redo |
-| `wsl --shutdown` / WSL restart | persists | redo |
-| device replug | persists | `--auto-attach` covers it |
+| Event                          | bind     | attach                    |
+| ------------------------------ | -------- | ------------------------- |
+| Windows reboot                 | persists | redo                      |
+| `wsl --shutdown` / WSL restart | persists | redo                      |
+| device replug                  | persists | `--auto-attach` covers it |
 
 Requires WSL2 (WSL1 has no USB stack at all) and `wsl --update`: USBIP needs a
 kernel ≥ 5.10.60.1, the serial drivers exist from 5.10.102.1, and WSL ≥ 2.3.11

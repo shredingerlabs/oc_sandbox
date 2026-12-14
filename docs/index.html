@@ -348,30 +348,7 @@ wird ans Skript durchgereicht. Bedeutung der Flags:</p>
 <pre><code>oc-sandbox
 </code></pre>
 
-<h3>5.1 Images bauen – <strong>und jetzt: Geduld</strong></h3>
-
-<div class="warn">
-  Der <strong>erste Container-Build dauert sehr lange</strong> (ggf. viele Minuten bis
-  über eine Stunde, je nach Rechner und Internetleitung). Das ist
-  <strong>kein Fehler</strong> – es werden Toolchains, Browser und Bibliotheken
-  heruntergeladen und kompiliert. Es lohnt sich auch: Späterer Neustart nach
-  einem Systemneustart ist deutlich schneller.
-</div>
-
-<p>In der WebUI <strong>Settings → Images</strong> wählen: das Base-Image, die
-Toolchain-Komponenten und die Set-Bilder erscheinen als Zeilen – Base- und
-Komponentenzeilen zeigen mit <code>● cached</code> / <code>○ not cached</code>, ob
-ihr Image schon gebaut ist, Set-/Infra-Bilder mit <code>● built</code>.
-<strong>Build all</strong> baut alles in einem Rutsch (Base, dann fehlende
-Komponenten, dann die Set-Bilder). Danach ist der Bau abgeschlossen – nur bei
-Versions-Updates (Rezept-Updates) wiederholen. Eigene Rezepte aus
-<code>toolchains/custom/</code> erscheinen hier automatisch; alte Bilder vor dem
-Toolchain-Sets-Umbau landen in einer <strong>Legacy</strong>-Gruppe
-(nur Löschen).</p>
-
-<img src="screenshots/settings-images.png" alt="Images-Screen: Toolchain-Zeilen mit Build-Markern">
-
-<h3>5.2 Vorher vorbereiten: eigenes Repo anlegen (GitHub / GitLab / eigenes GitLab)</h3>
+<h3>5.1 Vorher vorbereiten: eigenes Repo anlegen (GitHub / GitLab / eigenes GitLab)</h3>
 
 <p>Soll das neue Projekt von einem VCS getrackt werden, lege das Repo
 <strong>vor dem Anlegen des Projekts</strong> an und halte die Zugangsdaten
@@ -419,18 +396,60 @@ First-Run-Setup automatisch geklont und getrackt – siehe Abschnitt 5.3.</p>
   Wizard-Token.
 </div>
 
-<h3>5.3 Ersten Workspace anlegen (Workspace → New)</h3>
+<h3>5.2 Kataloge anlegen: VCS Tracker und AI-Provider</h3>
 
 <div class="info">
-  <strong>Hinweis:</strong> Lege deine VCS-Tracker- und AI-Provider-Einträge
-  unter Settings → VCS Tracker / AI-Provider <strong>vor</strong> dem Anlegen
+  <strong>Hinweis:</strong> Der Wizard wählt VCS-Tracker und AI-Provider nur
+  aus den Katalogen aus – ein leerer Katalog lässt <code>none</code> als
+  einzige Wahl. Lege deine Einträge daher <strong>vor</strong> dem Anlegen
   eines Workspace an – oder danach und ordne sie dann über
-  Settings → Workspace Settings dem Workspace zu. Der Wizard wählt nur aus den
-  Katalogen aus (ein leerer Katalog lässt <code>none</code> als einzige Wahl).
+  <strong>Settings → Workspace Settings</strong> dem Workspace zu.
 </div>
 
+<p>Die beiden Kataloge liegen unter <strong>Settings → VCS Tracker</strong> und
+<strong>Settings → AI-Provider</strong>. Jeder Eintrag ist ein
+wiederverwendbarer Startpunkt, den der Workspace-Wizard auswählt –
+Katalog-Einträge <strong>speichern nie ein Token</strong>: Das Token (PAT
+bzw. API-Key) fragt der Wizard pro Workspace ab, <strong>verborgen</strong>.
+Einträge sind eindeutig über den Anzeigenamen; Editieren oder Entfernen
+ändert nichts an bereits erstellten Workspaces.</p>
+
+<h4>VCS-Tracker-Eintrag anlegen</h4>
+
+<img src="screenshots/settings-vcs-tracker.png" alt="Settings → VCS Tracker: Katalog mit Add-Formular">
+
+<p>Im Formular <strong>Add tracker</strong> die Felder füllen – die
+Git-Identität (Name und E-Mail) übernimmt der Workspace als Commit-Autor:</p>
+
+<table>
+  <tr><th>Feld</th><th>Inhalt</th></tr>
+  <tr><td>Display name</td><td>frei wählbarer Name des Eintrags, z.B. <code>github-main</code></td></tr>
+  <tr><td>Git name</td><td>dein Name für Commits</td></tr>
+  <tr><td>Git e-mail</td><td>deine E-Mail für Commits</td></tr>
+  <tr><td>Tracker kind</td><td><code>github</code>, <code>gitlab</code> (öffentlicher GitLab-Host) oder <code>gitlab_self</code> (eigenes GitLab)</td></tr>
+  <tr><td>Host</td><td>nur bei <code>gitlab_self</code>: der Hostname, z.B. <code>gitlab.example.com</code></td></tr>
+</table>
+
+<h4>AI-Provider-Eintrag anlegen</h4>
+
+<img src="screenshots/settings-ai-provider.png" alt="Settings → AI-Provider: Katalog mit Add-Formular">
+
+<p>Im Formular <strong>Add provider</strong> genügen zwei Felder:</p>
+
+<table>
+  <tr><th>Feld</th><th>Inhalt</th></tr>
+  <tr><td>Display name</td><td>frei wählbarer Name des Eintrags, z.B. <code>mein-llm-dienst</code></td></tr>
+  <tr><td>Endpoint</td><td>OpenAI-kompatible API-Basis-URL, z.B. <code>https://api.example.com/v1</code></td></tr>
+</table>
+
+<p>Welches Modell des Providers genutzt wird, wählst du später in OpenCode
+aus – die WebUI legt das nicht fest.</p>
+
+<h3>5.3 Ersten Workspace anlegen (Workspace → New)</h3>
+
 <p>Menüpunkt <strong>Workspace → New</strong>. Soll der Workspace von einem VCS
-getrackt werden, sind Tracker-Eintrag und Token laut Abschnitt 5.2 vorbereitet –
+getrackt werden, sind Repo samt Token laut Abschnitt 5.1 sowie Tracker- und
+Provider-Einträge laut Abschnitt 5.2 vorbereitet –
 der Wizard ist ein einziges Formular; der <strong>Standard/Advanced</strong>-Schalter
 oben blendet die Feinauswahl ein und aus. <strong>Create Workspace</strong> unten
 zeigt zuerst die Zusammenfassung („Create this workspace?“) und legt dann den
@@ -440,12 +459,12 @@ Workspace an:</p>
 
 <table>
   <tr><th>Zeile</th><th>Was gefragt wird</th><th>Antwort</th></tr>
-  <tr><td>Workspace-Quelle</td><td>„Blank Workspace“ oder „From Repo“ – bereits existierendes Repo (Klonen passiert im Container beim First-Run-Setup)</td><td>VCS-tracked → „From Repo“ (Repo laut 5.2 vorbereitet); nur lokaler Workspace ohne Tracking → „Blank Workspace“</td></tr>
+  <tr><td>Workspace-Quelle</td><td>„Blank Workspace“ oder „From Repo“ – bereits existierendes Repo (Klonen passiert im Container beim First-Run-Setup)</td><td>VCS-tracked → „From Repo“ (Repo laut 5.1 vorbereitet); nur lokaler Workspace ohne Tracking → „Blank Workspace“</td></tr>
   <tr><td>Workspace-Name</td><td>Bei From Repo aus der Repo-URL vorbelegt, editierbar; der Pfad leitet sich daraus ab (Standard-Root: <code>~/oc-sandbox</code>)</td><td>kurzer, klarer Name</td></tr>
   <tr><td>Repo-URL</td><td>Git-URL zum Klonen (nur bei From Repo sichtbar)</td><td>HTTPS-URL, z.B. <code>https://github.com/you/repo.git</code></td></tr>
   <tr><td>Agent</td><td>Workspace-Art: <code>Code</code>, <code>Chat Agent (NO_CODE)</code>, <code>PKM</code> (bei PKM wird das Set auf „base only“ gepinnt; nur <code>Code</code> durchläuft das Skills-Setup des First-Run)</td><td><code>Code</code> für normale Coding-Projekte</td></tr>
   <tr><td>Toolchain set</td><td>Bundle-Chips (Voreinstellung <code>swdev</code>; chat/pkm „base only“); ein Bundle wählt die Toolchain-Mehrfachauswahl darunter vor (Advanced: alphabetische Liste mit Gecacht-Markern, „n of m selected“) – eigenes Zusammenstellen liest <strong>Custom</strong>. Der einzelne Toolchain <code>pi-agent</code> (Pi-Agent) ist in keinem Bundle – er erscheint nur im Advanced-Multi-Select.</td><td>Bundle passend zum Projekt wählen (siehe Abschnitt 1)</td></tr>
-  <tr><td>Image build</td><td>Solange das Set-Image fehlt: <code>Build now</code> / <code>Build later</code> (Voreinstellung: Build now) mit ehrlicher Kostenzeile („n von m Toolchains need building“)</td><td>meist <code>Build now</code></td></tr>
+  <tr><td>Image build</td><td>Solange das Set-Image fehlt: <code>Build now</code> / <code>Build later</code> (Voreinstellung: Build now) mit ehrlicher Kostenzeile („n von m Toolchains need building“); <code>Build later</code> schiebt den Bau auf – Images bauen dann von Hand (siehe 5.5)</td><td>meist <code>Build now</code></td></tr>
   <tr><td>VCS credentials</td><td>Tracker aus dem Katalog (Settings → VCS Tracker) + persönlicher Zugriffstoken, <strong>verborgen</strong> abgefragt; die Git-Identität kommt mit dem Tracker-Eintrag</td><td>dein Tracker-Eintrag oder <code>none</code></td></tr>
   <tr><td>AI provider</td><td>Provider aus dem Katalog (Settings → AI-Provider) + Token, <strong>verborgen</strong> abgefragt</td><td><code>none</code> oder dein Provider</td></tr>
   <tr><td>Modes (Advanced)</td><td><code>use_proxy</code> / <code>offline</code> / <code>CBM-UI</code> / <code>HIL</code> (Start-Zeit-Flags)</td><td>meist keine Zusatz-Modi nötig</td></tr>
@@ -480,6 +499,19 @@ Einrichtung weiterläuft.</p>
       nach dem Clone einmalig von Hand initialisieren.</li>
 </ul>
 
+<h3>5.4 Erste Session mit OpenCode</h3>
+
+<div class="info">
+  <strong>Run setup:</strong> Die Ersteinrichtung (Klonen bei „From Repo“,
+  danach Konfiguration des Knowledge-Graph-Indexers „CBM“ und – nur bei
+  <code>Code</code>-Workspaces – die interaktive Skills-Einrichtung) läuft
+  <strong>automatisch</strong> an. Scheitert oder unterbricht ein Schritt,
+  drückst du auf der Workspace-Karte <strong>Run setup</strong> – der Retry
+  wiederholt nur den unvollständigen Schritt; solange eine Setup-Session
+  läuft, steht zusätzlich <strong>Cancel setup</strong> bereit (der bisherige
+  Fortschritt bleibt erhalten).
+</div>
+
 <div class="warn">
   <strong>Skills-Setup: unbedingt mit <code>/exit</code> beenden.</strong>
   Das First-Run-Setup öffnet für die Skills-Einrichtung automatisch ein eigenes
@@ -490,17 +522,6 @@ Einrichtung weiterläuft.</p>
 </div>
 
 <img src="screenshots/opencode-skills-setup.png" alt="Das Skills-Setup öffnet ein eigenes interaktives OpenCode-Fenster auf dem Host">
-
-<p>Die Ersteinrichtung (Klonen bei „From Repo“, danach
-Konfiguration des Knowledge-Graph-Indexers „CBM“ und – nur bei
-<code>Code</code>-Workspaces – die interaktive Skills-Einrichtung) läuft
-<strong>automatisch</strong>. Sollte ein Schritt scheitern, bietet die
-Workspace-Karte <strong>Run setup</strong> – ein Retry wiederholt nur den
-unvollständigen Schritt; solange eine Setup-Session läuft, steht zusätzlich
-<strong>Cancel setup</strong> bereit (der bisherige Fortschritt bleibt
-erhalten).</p>
-
-<h3>5.4 Erste Session mit OpenCode</h3>
 
 <p>Menüpunkt <strong>Workspace → Open</strong> (die Karten sind nach letzter
 Nutzung sortiert, Favoriten stehen oben, und statt des Pfads zeigt die Karte
@@ -551,6 +572,35 @@ Image ohne <code>pi</code>-Binary, bietet der Set-Mismatch-Dialog nur
   Zutun auch in Pi. Einträge, die du selbst in Pis Konfiguration ergänzt
   hast, bleiben von dieser Spiegelung unangetastet.
 </div>
+
+<h3>5.5 Images bauen – der manuelle Weg (optional)</h3>
+
+<p>In den meisten Fällen baut der Wizard die Images selbst: bei der
+Workspace-Erstellung (siehe 5.3) oder als <strong>Build now</strong>-Angebot,
+wenn beim Start ein Set-Image fehlt. Den Images-Screen brauchst du nur, wenn
+du Images <strong>vorab oder von Hand</strong> bauen willst (z.B. nach einem
+<code>Build later</code> im Wizard):</p>
+
+<div class="warn">
+  Der <strong>erste Container-Build dauert sehr lange</strong> (ggf. viele Minuten bis
+  über eine Stunde, je nach Rechner und Internetleitung). Das ist
+  <strong>kein Fehler</strong> – es werden Toolchains, Browser und Bibliotheken
+  heruntergeladen und kompiliert. Es lohnt sich auch: Späterer Neustart nach
+  einem Systemneustart ist deutlich schneller.
+</div>
+
+<p>In der WebUI <strong>Settings → Images</strong> wählen: das Base-Image, die
+Toolchain-Komponenten und die Set-Bilder erscheinen als Zeilen – Base- und
+Komponentenzeilen zeigen mit <code>● cached</code> / <code>○ not cached</code>, ob
+ihr Image schon gebaut ist, Set-/Infra-Bilder mit <code>● built</code>.
+<strong>Build all</strong> baut Base und alle fehlenden Komponenten in einem
+Rutsch; die Set-Bilder entstehen beim Start des Workspace von selbst. Neu
+bauen musst du Komponenten nur bei Versions-Updates (Rezept-Updates). Eigene
+Rezepte aus <code>toolchains/custom/</code> erscheinen hier automatisch; alte
+Bilder vor dem Toolchain-Sets-Umbau landen in einer <strong>Legacy</strong>-Gruppe
+(nur Löschen).</p>
+
+<img src="screenshots/settings-images.png" alt="Images-Screen: Toolchain-Zeilen mit Build-Markern">
 
 <h2 id="pfadmodell">6. Wie Workspace-Ordner und Container zusammenhängen</h2>
 
@@ -701,7 +751,7 @@ installiert: geladen werden sie aus zwei Repos — <code>mattpocock/skills</code
 und <code>shredingerlabs/shredinger-skills</code> — nach
 <code>.opencode_config/skills/</code>, eingerichtet wird das Set im First-Setup
 über den Befehl <code>@setup-matt-pocock-skills</code> — deshalb ist die erste Session so wichtig
-(siehe Warnung in 5.3). Nur <code>Code</code>-Workspaces durchlaufen dieses
+(siehe Warnung in 5.4). Nur <code>Code</code>-Workspaces durchlaufen dieses
 Skills-Setup: bei <code>Chat Agent (NO_CODE)</code> und <code>PKM</code> entfällt
 es im First-Run (die PKM-Templates bringen ihr eigenes Skills-Set mit). Weitere
 Skills installierst du über <code>npx skills add</code> (siehe HOWTO) und lädst
@@ -713,7 +763,7 @@ im Entwickler-Workflow (HOWTO)</a>.</p>
 <h2 id="troubleshooting">9. Troubleshooting</h2>
 
 <h3>„Build dauert so lang – stimmt da was nicht?“</h3>
-<p>Nein, normal (siehe 5.1). Erster Build dauert sehr lange; auch der
+<p>Nein, normal (siehe 5.5). Erster Build dauert sehr lange; auch der
 <strong>erste Start nach einem Systemneustart</strong> braucht noch Zeit. Wenn
 der Fortschritt aber komplett stillsteht, oc-sandbox beenden, Container prüfen
 (<code>podman ps -a</code>) und den Build wiederholen.</p>
