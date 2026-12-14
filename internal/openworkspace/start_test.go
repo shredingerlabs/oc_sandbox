@@ -9,16 +9,17 @@ import (
 
 // The start.sh argument vector the WebUI's start/adopt/restart chains
 // hand to the script (data-map §3): root, the toolchain selection
-// flags, container identity, stored modes, toggles, the two search
+// flags, container identity, stored modes, toggles, the three add-on
 // toggles (ADR 0049), --detach last.
 func TestStartArgsVectorFromStoredFields(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, LegacyEdition: "base",
-		ContainerModes: []string{"skills"}, UseProxy: true, UseStt: true, UseWebsearch: true}
+		ContainerModes: []string{"skills"}, UseProxy: true, UseStt: true,
+		UseWebsearch: true, UseContext7: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "console")
 	want := []string{
 		"/home/u/workspaces/alpha", "--edition", "base", "--container-id", "abc123def456",
 		"--skills", "--use_proxy", "--use_stt",
-		"--use_websearch", "on", "--use_searxng", "off", "--detach",
+		"--use_websearch", "on", "--use_searxng", "off", "--use_context7", "on", "--detach",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("StartArgs = %v, want %v", got, want)
@@ -29,9 +30,9 @@ func TestStartArgsVectorFromStoredFields(t *testing.T) {
 // values — the infra follows the switches, not a derived mode.
 func TestStartArgsEmitsBothSearchToggles(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, LegacyEdition: "base",
-		UseWebsearch: true, UseSearxng: true}
+		UseWebsearch: true, UseSearxng: true, UseContext7: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "console")
-	for _, want := range [][]string{{"--use_websearch", "on"}, {"--use_searxng", "on"}} {
+	for _, want := range [][]string{{"--use_websearch", "on"}, {"--use_searxng", "on"}, {"--use_context7", "on"}} {
 		i := slices.Index(got, want[0])
 		if i < 0 || i+1 >= len(got) || got[i+1] != want[1] {
 			t.Errorf("StartArgs = %v, want %s %s", got, want[0], want[1])
@@ -43,12 +44,12 @@ func TestStartArgsEmitsBothSearchToggles(t *testing.T) {
 // --toolchains — order-free input, one canonical vector (spec §8, WP-2).
 func TestStartArgsEmitsSortedToolchains(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, ToolchainsStored: true,
-		Toolchains:   []string{"go", "cpp", "playwright"},
-		UseWebsearch: true}
+		Toolchains: []string{"go", "cpp", "playwright"},
+		UseWebsearch: true, UseContext7: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "web")
 	want := []string{
 		"/home/u/workspaces/alpha", "--toolchains", "cpp,go,playwright", "--container-id", "abc123def456",
-		"--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach",
+		"--use_websearch", "on", "--use_searxng", "off", "--use_context7", "on", "--start_web", "--detach",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("StartArgs = %v, want %v", got, want)

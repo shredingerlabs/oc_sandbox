@@ -13,7 +13,7 @@ import (
 // StartArgs rebuilds the start.sh argument vector from the stored config
 // (data-map §3, bash start_container): the workspace root, then the
 // toolchain-selection flags (SelectionFlags), --container-id, one
-// --<mode> flag per stored mode, --use_proxy, --use_stt, the two search
+// --<mode> flag per stored mode, --use_proxy, --use_stt, the three add-on
 // toggles (SearchFlags, ADR 0049), --start_web for the web start option
 // (starts detached, so --start_opencode and the foreground --start_web
 // env path never fire), and --detach last. startOption is the caller's
@@ -30,20 +30,21 @@ func StartArgs(projectPath string, cfg sandboxcfg.Config, containerID string, st
 	if cfg.UseStt {
 		args = append(args, "--use_stt")
 	}
-	args = append(args, SearchFlags(cfg.UseWebsearch, cfg.UseSearxng)...)
+	args = append(args, SearchFlags(cfg.UseWebsearch, cfg.UseSearxng, cfg.UseContext7)...)
 	if startOption == "web" {
 		args = append(args, "--start_web")
 	}
 	return append(args, "--detach")
 }
 
-// SearchFlags are the toggle-driven search flags of a start.sh
-// invocation (ADR 0049): --use_websearch/--use_searxng with on|off
-// values from the effective booleans — the shared emission of every
-// start-path arg builder (StartArgs and the setupflow start stage); the
-// infra follows the switches, not a derived mode.
-func SearchFlags(useWebsearch, useSearxng bool) []string {
-	return []string{"--use_websearch", onOff(useWebsearch), "--use_searxng", onOff(useSearxng)}
+// SearchFlags are the toggle-driven add-on flags of a start.sh
+// invocation (ADR 0049): --use_websearch/--use_searxng/--use_context7
+// with on|off values from the effective booleans — the shared emission
+// of every start-path arg builder (StartArgs and the setupflow start
+// stage); the infra follows the switches, not a derived mode.
+func SearchFlags(useWebsearch, useSearxng, useContext7 bool) []string {
+	return []string{"--use_websearch", onOff(useWebsearch), "--use_searxng", onOff(useSearxng),
+		"--use_context7", onOff(useContext7)}
 }
 
 // onOff renders a boolean as start.sh's on|off flag value.

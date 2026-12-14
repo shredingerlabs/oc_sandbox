@@ -17,6 +17,7 @@
   "repo_url": "",
   "search_mode": "websearch",
   "use_stt": false,
+  "use_context7": true,
   "setup_clone_complete": false,
   "setup_cbm_complete": false,
   "setup_skills_complete": false,

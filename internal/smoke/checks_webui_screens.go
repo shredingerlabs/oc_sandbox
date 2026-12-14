@@ -252,7 +252,7 @@ func checkWebUIScreens(home, root string) Item {
 		p.reasonf("start.sh calls=%d rm=%d, want 1/0", calls, rmN)
 	}
 	wantArgs := strings.Join([]string{rootPath, "--edition", "swdev", "--container-id", id,
-		"--hil_mode", "--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach"}, "\x1f")
+		"--hil_mode", "--use_websearch", "on", "--use_searxng", "off", "--use_context7", "on", "--start_web", "--detach"}, "\x1f")
 	if len(startArgs) == 1 && startArgs[0] != wantArgs {
 		p.reasonf("start.sh args = %q, want %q",
 			strings.ReplaceAll(startArgs[0], "\x1f", " "), strings.ReplaceAll(wantArgs, "\x1f", " "))
