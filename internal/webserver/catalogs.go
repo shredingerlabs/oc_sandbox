@@ -1,5 +1,6 @@
-// Catalogs screens (spec §8/#155): Settings → VCS Tracker and
-// AI-Provider manage the global token-free catalogs in catalogs.json —
+// Catalogs screens (spec §8/#155): Workspace → VCS Tracker and
+// AI-Provider (#227) manage the global token-free catalogs in
+// catalogs.json —
 // the third general config file (atomic writes with backup rotation
 // ride config.AtomicWrite via catalogs.WriteFile). Endpoints return
 // HTML fragments for HTMX swap (§9); the action verbs are

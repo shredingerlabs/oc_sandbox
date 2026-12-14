@@ -44,17 +44,16 @@ const wsSettingsMenuPath = "workspace-settings"
 const settingsScreen = "ws-settings"
 
 // tcBundleChip is one chip of the bundle row: a discovered bundle (or
-// the fixed base alias for the ∅ selection — chat/pkm are base-only and
-// expand to the same empty set). Members is the chip's sorted payload
-// the shell checks into the multi-select; base carries none. Invalid
-// bundles render disabled with their reason.
+// the fixed base chip for the ∅ selection — chat/pkm are base-only and
+// expand to the same empty set; base carries the empty member payload
+// #226). Members is the chip's sorted payload the shell checks into the
+// multi-select. Invalid bundles render disabled with their reason.
 type tcBundleChip struct {
-	Name     string
-	Members  string
-	Sel      bool
-	BaseOnly bool
-	Invalid  bool
-	Reason   string
+	Name    string
+	Members string
+	Sel     bool
+	Invalid bool
+	Reason  string
 }
 
 // tcUnitOpt is one entry of the toolchain multi-select: a discovered
@@ -241,7 +240,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
         <label>Token <input type="password" name="token" autocomplete="off"></label>
         <button type="submit" class="btn">Add provider</button>
       </form>
-      <div class="field-hint">From the global provider list (Settings › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</div>
+      <div class="field-hint">From the global provider list (Workspace › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</div>
     </div>
 
     {{if .ProvConfirm}}
@@ -293,7 +292,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
         </div>
         {{if .VCSHasCreds}}<div class="field-hint">credentials exist — New token login replaces them after the confirm; Re-login keeps them</div>{{end}}
         {{if not .Running}}<div class="field-hint">login runs inside the container — start the workspace to log in (New token login works while stopped)</div>{{end}}
-        <div class="field-hint">From the global tracker list (Settings › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</div>
+        <div class="field-hint">From the global tracker list (Workspace › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</div>
       </form>
       {{if .VCSLogin}}
       <div class="confirm-block" data-role="vcs-login">
@@ -323,7 +322,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
         <div class="tcedit" data-role="settings-toolchains">
           {{if .Unresolved}}<p class="warn" data-role="tc-unresolved">{{.UnresolvedNote}}</p>{{end}}
           <span class="edotsel" data-role="settings-bundles">
-            {{range .Bundles}}{{if .Invalid}}<button type="button" class="edopt" data-bundle="{{.Name}}" disabled title="{{.Reason}}"><i style="--ed:var(--accent)"></i>{{.Name}} — {{.Reason}}</button>{{else}}<button type="button" class="edopt" data-bundle="{{.Name}}" aria-pressed="{{if .Sel}}true{{else}}false{{end}}" data-members="{{.Members}}"><i style="--ed:var(--accent)"></i>{{.Name}}{{if .BaseOnly}} <small>base only</small>{{end}}</button>{{end}}{{end}}
+            {{range .Bundles}}{{if .Invalid}}<button type="button" class="edopt" data-bundle="{{.Name}}" disabled title="{{.Reason}}"><i style="--ed:var(--accent)"></i>{{.Name}} — {{.Reason}}</button>{{else}}<button type="button" class="edopt" data-bundle="{{.Name}}" aria-pressed="{{if .Sel}}true{{else}}false{{end}}" data-members="{{.Members}}"><i style="--ed:var(--accent)"></i>{{.Name}}</button>{{end}}{{end}}
             <button type="button" class="edopt" data-bundle="custom" aria-pressed="{{if .Custom}}true{{else}}false{{end}}"><i></i>Custom</button>
           </span>
           <span class="field-hint" data-role="tc-count">{{.SelCount}} of {{.UnitTotal}} selected</span>
@@ -1105,12 +1104,14 @@ func (s *Server) fillToolchainsRow(v *wsSettingsView, cfg sandboxcfg.Config) {
 	slices.Sort(stored)
 	v.MembersSummary = strings.Join(stored, ", ")
 
-	// Bundle chips: base (∅) first, then the discovered bundles in
-	// discovery's canonical (sorted) order — valid non-empty bundles are
-	// selectable; invalid ones render disabled with their reason (spec §2:
-	// visible-with-reason, never silently skipped); the valid ∅ bundles
-	// (chat/pkm) ride the base chip.
-	v.Bundles = []tcBundleChip{{Name: "base", Sel: len(stored) == 0, BaseOnly: true}}
+	// Bundle chips: base (∅, the empty-member payload #226 — it presses
+	// on the empty selection exactly as a matched bundle chip does),
+	// then the discovered bundles in discovery's canonical (sorted)
+	// order — valid non-empty bundles are selectable; invalid ones
+	// render disabled with their reason (spec §2: visible-with-reason,
+	// never silently skipped); the valid ∅ bundles (chat/pkm) ride the
+	// base chip.
+	v.Bundles = []tcBundleChip{{Name: "base", Members: "", Sel: len(stored) == 0}}
 	derived := false
 	cat := discovery.Discover(s.toolchainsRoot())
 	for _, b := range cat.Bundles {

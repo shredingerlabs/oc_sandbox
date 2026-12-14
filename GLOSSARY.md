@@ -67,7 +67,7 @@ _Avoid_: pin/pinned (the favorite is grouping, not pinning), starred, bookmark.
 ### Catalogs
 
 **catalog**:
-The global pair of reusable-settings lists managed in Settings → VCS Tracker / AI-Provider: the **tracker catalog** and the **provider catalog**. Catalog entries are reusable starting points picked at workspace creation, never workspace-specific state; a token is typed per workspace at creation and a catalog entry never holds a secret. Stored in `catalogs.json` in `$HOME/.config/oc-sandbox/` (third general config file: atomic writes, backups, restore), seeded one-time from existing workspaces during the rename migration. Entries are created and edited only in the catalog screens; the creation form's selects pick, never create — an empty catalog leaves "none" the only choice there.
+The global pair of reusable-settings lists managed in Workspace → VCS Tracker / AI-Provider (a 2026-12-14 move out of the Settings group; screens, routes and count pills unchanged): the **tracker catalog** and the **provider catalog**. Catalog entries are reusable starting points picked at workspace creation, never workspace-specific state; a token is typed per workspace at creation and a catalog entry never holds a secret. Stored in `catalogs.json` in `$HOME/.config/oc-sandbox/` (third general config file: atomic writes, backups, restore), seeded one-time from existing workspaces during the rename migration. Entries are created and edited only in the catalog screens; the creation form's selects pick, never create — an empty catalog leaves "none" the only choice there.
 _Avoid_: registry (workspaces.json's noun, and the per-entry global registry ADR-0023 rejected), preset (the removed GWDG flow), template (implementation metaphor).
 
 **catalog entry**:
@@ -153,7 +153,7 @@ The fine-grained installable unit of the image system (ADR 0042): one language/e
 _Avoid_: feature (the devcontainer term), package, edition (the superseded bundle-era noun for a unit).
 
 **toolchain set**:
-A workspace's own selection of toolchains, stored as `toolchains: []` in sandbox_config.json — the only stored truth (ADR 0042); the array is semantically unordered and the canonical order (alphabetical by id) is derived at every use, never stored. Each set composes one workspace image; chat/pkm kinds store the empty set (base only).
+A workspace's own selection of toolchains, stored as `toolchains: []` in sandbox_config.json — the only stored truth (ADR 0042); the array is semantically unordered and the canonical order (alphabetical by id) is derived at every use, never stored. Each set composes one workspace image; chat/pkm kinds store the empty set (base only). The WebUI renders the empty set as **base** everywhere (#226): the card chip, the wizard's and Workspace Settings' one base chip, with the workspace kind riding the hue and the "base only — <kind> kind" subtitle; `chat`/`pkm` persist in the manifest as legacy aliases only.
 _Avoid_: container edition (the superseded stored value), edition config, per-workspace edition.
 
 **Pi Agent**:

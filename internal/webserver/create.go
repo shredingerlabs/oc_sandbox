@@ -2,9 +2,10 @@
 // sets #205 WP-3): the Workspace → New screen as one HTMX fragment —
 // source radio pair (Blank Workspace / From Repo, name derived live
 // from the repo URL), Agent row (default code; pkm pins the set to base
-// only), the bundle chip row (the 9 manifest bundles
-// as chips, chat/pkm rendered "base only", a missing-member bundle
-// rendered disabled with its reason) over the Advanced-only toolchain
+// only), the bundle chip row (the non-empty manifest bundles as chips,
+// the ∅ legacy aliases chat/pkm collapsed into one "base" chip #226, a
+// missing-member bundle rendered disabled with its reason) over the
+// Advanced-only toolchain
 // multi-select (flat alphabetical, live cached markers, invalid units
 // disabled with their reason, "n of m selected" header) — the
 // multi-select is the payload, a bundle chip overwrites it, editing it
@@ -12,7 +13,7 @@
 // and the build-plan row keys to the selection's set-tag existence with
 // the honest cost line (counts, no time estimates) —, VCS-credential
 // and AI-provider selects fed from the global catalogs (pick-only —
-// entries are managed in Settings › VCS Tracker / AI-Provider), each
+// entries are managed in Workspace › VCS Tracker / AI-Provider), each
 // with its per-workspace token input inline.
 //
 // Create runs ONE create-chain task — image build (when missing and
@@ -98,7 +99,7 @@ var wizardTemplate = template.Must(template.New("wizard").
     <div class="row" data-row="bundle" {{if eq .Agent "pkm"}}data-pkm-pin{{end}}>
       <span class="label">Toolchain set</span>
       <span class="edotsel" data-role="wizard-bundle">
-        {{range .Bundles}}<button type="button" class="edopt" data-bundle="{{.Name}}" data-members="{{.Members}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if not .Valid}} disabled title="{{.Reason}}"{{end}}><i style="--ed:var(--accent)"></i>{{.Name}}{{if .BaseOnly}} (base only){{end}}</button>{{end}}
+          {{range .Bundles}}<button type="button" class="edopt" data-bundle="{{.Name}}" data-members="{{.Members}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if not .Valid}} disabled title="{{.Reason}}"{{end}}><i style="--ed:var(--accent)"></i>{{.Name}}</button>{{end}}
         <button type="button" class="edopt" data-bundle="custom" data-members="" aria-pressed="{{if .Custom}}true{{else}}false{{end}}" disabled>Custom</button>
       </span>
       <div class="sub">A bundle preselects the units below (Advanced); a custom unit list reads Custom.</div>
@@ -130,7 +131,7 @@ var wizardTemplate = template.Must(template.New("wizard").
         {{range .Trackers}}<option value="{{.Name}}" {{if eq $.VCS .Name}}selected{{end}}>{{.Name}} — {{.Kind}}</option>{{end}}
       </select>
       <input type="password" name="vcs_token" value="" autocomplete="off" placeholder="VCS token">
-      <span class="sub">From the global tracker list (Settings › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</span>
+      <span class="sub">From the global tracker list (Workspace › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</span>
     </div>
 
     <div class="row" data-row="provider">
@@ -140,8 +141,8 @@ var wizardTemplate = template.Must(template.New("wizard").
         {{range .Providers}}<option value="{{.Name}}" {{if eq $.Provider .Name}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
       <input type="password" name="provider_token" value="" autocomplete="off" placeholder="API token" data-provider-token>
-      <span class="sub">Tokens live with the workspace; entries are managed in Settings › AI-Provider.</span>
-      <span class="sub">From the global provider list (Settings › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</span>
+      <span class="sub">Tokens live with the workspace; entries are managed in Workspace › AI-Provider.</span>
+      <span class="sub">From the global provider list (Workspace › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</span>
     </div>
 
     <div class="row" data-row="modes" data-advanced-only>
@@ -198,12 +199,11 @@ var wizardTemplate = template.Must(template.New("wizard").
 
 // wizardBundle is one chip of the bundle row.
 type wizardBundle struct {
-	Name     string
-	Members  string // comma-joined member ids (the chip's preselect data)
-	Pressed  bool
-	BaseOnly bool // chat/pkm: the empty bundle renders "base only"
-	Valid    bool
-	Reason   string // why unselectable (missing/invalid member, bad name)
+	Name    string
+	Members string // comma-joined member ids (the chip's preselect data)
+	Pressed bool
+	Valid   bool
+	Reason  string // why unselectable (missing/invalid member, bad name)
 }
 
 // wizardUnit is one checkbox of the toolchain multi-select.
@@ -364,16 +364,22 @@ func wizardDefaultSelection(cat discovery.Catalog) []string {
 // member-match, else Custom — never auto-back) and the units
 // multi-select's checked/cached/disabled states.
 func (s *Server) fillWizardSelection(f *wizardForm, cat discovery.Catalog) {
+	// #226: the ∅ legacy aliases (chat/pkm) collapse into one "base"
+	// chip with the empty-member payload — it presses on the empty
+	// selection exactly as a matched bundle chip does. Valid non-empty
+	// bundles follow in discovery's canonical order.
+	f.Bundles = []wizardBundle{{Name: "base", Members: "", Pressed: len(f.Selected) == 0, Valid: true}}
 	for _, b := range cat.Bundles {
-		wb := wizardBundle{
-			Name:     b.Name,
-			Members:  strings.Join(b.Members, ","),
-			BaseOnly: b.Valid && len(b.Members) == 0,
-			Valid:    b.Valid,
-			Reason:   b.Reason,
-			Pressed:  b.Valid && slices.Equal(b.Members, f.Selected),
+		if b.Valid && len(b.Members) == 0 {
+			continue // ∅ — the base chip is the alias
 		}
-		f.Bundles = append(f.Bundles, wb)
+		f.Bundles = append(f.Bundles, wizardBundle{
+			Name:    b.Name,
+			Members: strings.Join(b.Members, ","),
+			Valid:   b.Valid,
+			Reason:  b.Reason,
+			Pressed: b.Valid && slices.Equal(b.Members, f.Selected),
+		})
 	}
 	f.Custom = true
 	for _, wb := range f.Bundles {
@@ -811,7 +817,7 @@ func (s *Server) newCreateChain(r *http.Request, f wizardForm) *createChain {
 	_, cost, _ := s.wizardBuildPlan(s.wizardCatalog(), c.toolchains)
 	c.build = cost != "" && !f.BuildLater
 	// resolve the picked catalog entries (the wizard only picks — the
-	// entries live in Settings › VCS Tracker / AI-Provider); an unknown
+	// entries live in Workspace › VCS Tracker / AI-Provider); an unknown
 	// pick materializes nothing (none stays the default, fail-soft)
 	var tracker catalogs.Tracker
 	var provider catalogs.Provider

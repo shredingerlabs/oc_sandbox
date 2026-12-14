@@ -143,6 +143,8 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 		`apply on <b>next start</b>`, // the next-start note
 		`data-row="provider"`,        // Standard row: AI-Provider
 		`data-row="vcs"`,             // Standard row: VCS Tracking
+		`Workspace › AI-Provider`,    // provider field-hint pointer to the catalog home (#227)
+		`Workspace › VCS Tracker`,    // VCS field-hint pointer to the catalog home (#227)
 		`data-row="modes"`,           // Standard row: dictation switch only
 		`name="use_stt"`,             // …the dictation switch (ADR-0036 amendment)
 		`data-act="setup-retry"`,     // first-run setup recovery (#161 link)
@@ -1619,9 +1621,9 @@ func TestWsSettingsToolchainsRowPrefilled(t *testing.T) {
 
 	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
 	for _, want := range []string{
-		`data-role="settings-bundles"`,            // the bundle chip row
-		`data-bundle="base" aria-pressed="false"`, // the ∅ alias chip
-		`data-bundle="swdev" aria-pressed="true"`, // derived bundle (exact member match)
+		`data-role="settings-bundles"`,                          // the bundle chip row
+		`data-bundle="base" aria-pressed="false" data-members=""`, // the ∅ chip, the empty payload (#226)
+		`data-bundle="swdev" aria-pressed="true"`,               // derived bundle (exact member match)
 		`data-bundle="web" aria-pressed="false"`,
 		`name="toolchains" value="cpp" checked`, // multi-select prefilled from the stored set
 		`name="toolchains" value="rust" checked`,
@@ -1637,6 +1639,14 @@ func TestWsSettingsToolchainsRowPrefilled(t *testing.T) {
 	}
 	if strings.Contains(doc, `name="toolchains" value="playwright" checked`) {
 		t.Fatalf("web member must not preselect from the swdev set:\n%s", doc)
+	}
+	// the duplicated "(base only)" chips are gone (#226): one base chip
+	// with the empty payload, the small-print marker with it
+	if n := strings.Count(doc, `data-bundle="base"`); n != 1 {
+		t.Fatalf("base chips = %d, want 1:\n%s", n, doc)
+	}
+	if strings.Contains(doc, `<small>base only</small>`) {
+		t.Fatalf("the (base only) small print is gone (#226):\n%s", doc)
 	}
 }
 
@@ -1902,9 +1912,10 @@ func TestWsSettingsPkmNotPinned(t *testing.T) {
 	}
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 
-	// The base-only set derives the base chip; the row is editable.
+	// The base-only set derives the base chip (the empty payload #226);
+	// the row is editable.
 	doc := body(t, get(t, fx.s.URL()+"workspaces/notes/settings"))
-	if !strings.Contains(doc, `data-bundle="base" aria-pressed="true"`) {
+	if !strings.Contains(doc, `data-bundle="base" aria-pressed="true" data-members=""`) {
 		t.Fatalf("pkm workspace must render the editable base-only row:\n%s", doc)
 	}
 

@@ -331,7 +331,7 @@ control (§6), theme toggle (dark/bright), and the footer update banner (§12).
   `pkm` pins edition), Edition (preselected `swdev`; inline "Image build" row when
   the image is missing, folded into the create confirm + chain per existing TUI
   contract), VCS-credential select + AI-provider select fed from the catalogs
-  (pick-only — entries are managed in Settings → VCS Tracker / AI-Provider;
+  (pick-only — entries are managed in Workspace → VCS Tracker / AI-Provider;
   user amendment 2026-11-17: the inline "New…" and "Add provider…" options
   were removed from both display modes), each with its per-workspace token
   input inline. Create runs the one create-chain task (§9) with every step
@@ -344,6 +344,7 @@ control (§6), theme toggle (dark/bright), and the footer update banner (§12).
   the §6 matrix. Login WEB-style pair-link handling belongs to the Open screen's
   Web action.
 - **Settings → VCS Tracker / AI-Provider** — global catalog lists as cards (§8).
+  user amendment 2026-12-14: the two entries moved to the sidebar's Workspace group beneath New — screens, routes, nav identifiers, and count pills unchanged, both stay Standard-visible; the screens remain the global token-free catalogs (presentation-only, ADR-0031 untouched).
 - **Settings → Import Workspace** — path input (server-side validation) +
   legacy-folder convert action (§2).
 - **Settings → Update** — phases, "Check now", embedded log pane, restart note (§12).
@@ -534,6 +535,14 @@ control (§6), theme toggle (dark/bright), and the footer update banner (§12).
   from the phase. On `applied` the server re-reads the rewritten `VERSION` and
   the banner clears; the persistent **"Update installed — restart oc-sandbox to
   apply"** note lives on the Update card, plus a completion toast.
+  _user amendment 2026-12-14 (#225):_ the three version tags on the Update
+  card — installed, latest, latest prerelease — render as anchors to
+  `https://github.com/shredingerlabs/oc_sandbox/releases/tag/<tag>` (tag
+  appended exactly as stored, no normalization), new tab, `noopener
+  noreferrer`, only the tag linked; "checking…", "(check failed)", the
+  "unknown" fallback and the "(current)" marker stay plain text. The link is
+  blind — no existence check. The footer banner stays a plain text strip; the
+  server fragment and the SSE renderer implement the anchors identically.
 - **No in-WebUI restart** — restart is hint-only: quit oc-sandbox in the terminal
   and relaunch. The per-launch token dies with the process, so a browser tab can
   never reconnect on its own; the relaunched instance opens its own fresh tab;

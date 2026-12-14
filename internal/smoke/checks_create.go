@@ -78,7 +78,7 @@ func checkCreateChain(home, root string) Item {
 		`data-role="new-workspace-form"`,
 		`data-bundle="swdev" data-members="cpp,go,java,rust" aria-pressed="true"`,
 		`data-role="wizard-units"`, `name="toolchain"`,
-		`name="vcs_token"`, `Settings › VCS Tracker`,
+		`name="vcs_token"`, `Workspace › VCS Tracker`,
 	} {
 		if !strings.Contains(body, want) {
 			p.reasonf("wizard fragment misses %q", want)
