@@ -15,7 +15,7 @@ import (
 // toolchains is the first entry, container_edition is gone, the rest
 // matches the bash-era shape plus the add-on booleans recorded at
 // creation (ADR 0049 — the §6 preset mapped onto the toggles; the
-// search_mode entry is the derived shim write, #233 removes it).
+// retired search_mode key is never written).
 const goldenCreate = `{
   "toolchains": [
     "cpp",
@@ -32,7 +32,6 @@ const goldenCreate = `{
   "ai_provider": "none",
   "workspace_source": "empty",
   "repo_url": "",
-  "search_mode": "websearch",
   "use_websearch": true,
   "use_searxng": false,
   "use_context7": true,
@@ -96,24 +95,15 @@ func TestCreateMatchesBashGolden(t *testing.T) {
 	}
 }
 
-func TestSearchModeDefaultsAndRoundTrip(t *testing.T) {
-	home, cfgPath := setupProject(t)
-	// The bash fallback semantics keep working: a legacy config without
-	// the key reads as websearch.
+// The bash fallback semantics keep working: a legacy config without
+// the key reads as websearch.
+func TestSearchModeLegacyRead(t *testing.T) {
 	legacy := filepath.Join(t.TempDir(), "legacy.json")
 	if err := os.WriteFile(legacy, []byte("{\"container_edition\": \"web\"}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := readWithManifest(t, legacy); err != nil || c.SearchMode != SearchWebsearch {
 		t.Fatalf("absent search_mode must read as websearch: %q err %v", c.SearchMode, err)
-	}
-	// Creation writes the booleans plus the derived search_mode shim
-	// (the §6-preset shape reads back as searxng).
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", false, true, true); err != nil {
-		t.Fatal(err)
-	}
-	if c, err := readWithManifest(t, cfgPath); err != nil || c.SearchMode != SearchSearxng {
-		t.Fatalf("searxng preset did not read back: %q err %v", c.SearchMode, err)
 	}
 }
 
@@ -179,21 +169,22 @@ func TestAddOnLegacyRead(t *testing.T) {
 	}
 }
 
-// The settings save materializes all three add-on booleans (the
-// write-is-the-migration pattern); the retired search_mode key keeps the
-// file working via a best-effort derived value — both search toggles on
-// derives to searxng-only for now (parallel arrives with the start-path
-// ticket); the shim write is temporary (#233 removes it).
+// The settings save materializes all three add-on booleans and drops
+// the retired search_mode key (the write-is-the-migration pattern; the
+// stored file converges to the final shape — #233). The legacy lazy
+// read is untouched: a never-saved workspace keeps deriving from its
+// stored search_mode (TestAddOnLegacyRead).
 func TestRewriteMaterializesAddOns(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		ws, sx, cx bool
-		wantMode   string
+		name string
+		ws   bool
+		sx   bool
+		cx   bool
 	}{
-		{"both off", false, false, true, "none"},
-		{"websearch only", true, false, true, "websearch"},
-		{"searxng only", false, true, false, "searxng"},
-		{"both on derives searxng", true, true, true, "searxng"},
+		{"both off", false, false, true},
+		{"websearch only", true, false, true},
+		{"searxng only", false, true, false},
+		{"both on", true, true, true},
 	} {
 		home, cfgPath := setupProject(t)
 		writeCfg(t, cfgPath, `{"search_mode": "websearch", "version": "2.0"}`)
@@ -214,12 +205,15 @@ func TestRewriteMaterializesAddOns(t *testing.T) {
 				t.Fatalf("%s: %q missing:\n%s", tc.name, want, got)
 			}
 		}
+		if strings.Contains(got, `"search_mode"`) {
+			t.Fatalf("%s: the save must drop the retired search_mode key:\n%s", tc.name, got)
+		}
 		c, err := Read(cfgPath, manifestFixture(t))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.SearchMode != tc.wantMode {
-			t.Fatalf("%s: derived search_mode = %q, want %q", tc.name, c.SearchMode, tc.wantMode)
+		if c.UseWebsearch != tc.ws || c.UseSearxng != tc.sx || c.UseContext7 != tc.cx {
+			t.Fatalf("%s: read websearch=%v searxng=%v context7=%v", tc.name, c.UseWebsearch, c.UseSearxng, c.UseContext7)
 		}
 	}
 }

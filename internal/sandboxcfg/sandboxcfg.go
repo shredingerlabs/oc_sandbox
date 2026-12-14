@@ -15,26 +15,14 @@ import (
 )
 
 // Search modes of a workspace (search_mode in sandbox_config.json).
-// Absent key reads as SearchWebsearch so pre-existing workspaces keep
-// today's built-in websearch behavior.
+// The tri-state is retired (ADR 0049); the constants remain solely for
+// the lazy legacy read: absent key reads as SearchWebsearch so
+// pre-existing workspaces keep today's built-in websearch behavior.
 const (
 	SearchNone      = "none"
 	SearchWebsearch = "websearch"
 	SearchSearxng   = "searxng"
 )
-
-// SearchModes are the valid search_mode values in display order.
-var SearchModes = []string{SearchNone, SearchWebsearch, SearchSearxng}
-
-// ValidSearchMode reports whether v is a known search_mode value.
-func ValidSearchMode(v string) bool {
-	for _, m := range SearchModes {
-		if m == v {
-			return true
-		}
-	}
-	return false
-}
 
 // Config is the read view of sandbox_config.json. Absent optional fields
 // fall back exactly like the bash jq reads: vcs_tracking // "none",
@@ -235,12 +223,11 @@ func ExpandBundle(toolchainsRoot, name string) (ids []string, ok bool) {
 // Create writes the initial payload: the toolchain selection as the
 // first entry (the materialized new-world shape — container_edition is
 // never written back, spec §10), all setup flags false, cbm_* true,
-// workspace_source "empty", repo_url "", the three add-on booleans
+// workspace_source "empty", repo_url "", and the three add-on booleans
 // beside use_stt (ADR 0049: the wizard's §6 preset — OpenCode Websearch
 // off, SearXNG on, Context7 on — recorded regardless of the display
-// mode, the hidden presets riding hidden fields), and a derived
-// search_mode for the legacy consumers (the same migration shim
-// Rewrite writes — #233 removes both).
+// mode, the hidden presets riding hidden fields). The retired
+// search_mode key is never written.
 func Create(home, path string, toolchains []string, modes []string, startOption, aiProvider string, websearch, searxng, context7 bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -258,7 +245,6 @@ func Create(home, path string, toolchains []string, modes []string, startOption,
 		{Key: "ai_provider", Val: aiProvider},
 		{Key: "workspace_source", Val: "empty"},
 		{Key: "repo_url", Val: ""},
-		{Key: "search_mode", Val: deriveSearchMode(websearch, searxng)},
 		// The Add Ons toggles recorded at creation (ADR 0049).
 		{Key: "use_websearch", Val: websearch},
 		{Key: "use_searxng", Val: searxng},
@@ -355,26 +341,11 @@ func Rewrite(home, path string, s Settings) error {
 	doc.Set("use_websearch", s.UseWebsearch)
 	doc.Set("use_searxng", s.UseSearxng)
 	doc.Set("use_context7", s.UseContext7)
-	// MIGRATION SHIM (ADR 0049; temporary — ticket #233 removes it):
-	// search_mode is retired, but every start-path consumer still reads
-	// it, so the save also writes a best-effort derived value to keep
-	// them green. Both search toggles on derives to searxng-only for now
-	// (parallel search arrives with the start-path ticket); otherwise
-	// the toggles map directly.
-	doc.Set("search_mode", deriveSearchMode(s.UseWebsearch, s.UseSearxng))
+	// The retired search_mode key is dropped — the write IS the
+	// migration (ADR 0049): the stored file converges to the final
+	// shape, while never-saved workspaces keep the lazy legacy read.
+	doc.Delete("search_mode")
 	return config.AtomicWrite(home, path, jsonfmt.Marshal(doc))
-}
-
-// deriveSearchMode maps the add-on booleans onto the retired tri-state
-// for the shim write (see Rewrite — #233 removes both).
-func deriveSearchMode(websearch, searxng bool) string {
-	switch {
-	case searxng:
-		return SearchSearxng // both-on derives to searxng-only (no parallel yet)
-	case websearch:
-		return SearchWebsearch
-	}
-	return SearchNone
 }
 
 // idVals canonicalizes the selection (sorted — ADR 0042: canonical order
