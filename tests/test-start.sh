@@ -736,12 +736,16 @@ if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --u
   exit 1
 fi
 jq -e '.mcp.servers["context7"].url == "https://mcp.context7.com/mcp"' "$cfg" > /dev/null
-# A user-shaped context7 entry survives the on-seed (absent-key-only —
-# the websearch-pin pattern).
+# A user-shaped context7 entry survives the on-seed in any shape
+# (absent-key-only — the websearch-pin pattern's shape-agnostic guard:
+# a string- or array-shaped hand entry is never overwritten).
 jq '.mcp.servers["context7"] = {"url": "https://my-proxy.example.com/mcp"}' "$cfg" > "$cfg.tmp" \
   && mv "$cfg.tmp" "$cfg"
 bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 on --detach > /dev/null 2>&1
 jq -e '.mcp.servers["context7"].url == "https://my-proxy.example.com/mcp"' "$cfg" > /dev/null
+printf '%s' '{"mcp":{"servers":{"context7":"hand-pinned-string"}}}' > "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 on --detach > /dev/null 2>&1
+jq -e '.mcp.servers["context7"] == "hand-pinned-string"' "$cfg" > /dev/null
 
 # The context7 toggle value is validated like the other toggles.
 : > "$PODMAN_LOG"

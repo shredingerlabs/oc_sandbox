@@ -505,8 +505,9 @@ cmd_opencode_config() {
 # keeps/seeds mcp.servers["searxng-mcp"] (other servers and .mcp members
 # stay), off removes only that entry; both off strips both;
 # --use_context7 on keeps/seeds mcp.servers["context7"] only when the
-# entry is absent (a user-shaped entry survives), off removes only that
-# entry. All three values are required. The doc is written back only
+# entry is absent (a hand entry survives in any shape — same guard as
+# the websearch pin), off removes only that entry. All three values are
+# required. The doc is written back only
 # when its content changes; a missing opencode.json is a no-op
 # (init-workspace.sh seeds the basic template).
 cmd_add_ons() {
@@ -571,13 +572,14 @@ cmd_add_ons() {
         .
       end
     # The Context7 toggle: on keeps/seeds the docs MCP (absent-key-only —
-    # a user-shaped entry survives), off removes only its own entry.
+    # a hand entry survives in any shape, like the websearch pin), off
+    # removes only its own entry.
     | if $ENV.USE_CONTEXT7 == "on" then
-        (if ((.mcp.servers["context7"]? // null) | type) == "object"
-         then .
-         else .mcp = ((if has_mcp then .mcp else {} end)
+        (if (.mcp.servers["context7"]? // null) == null
+         then .mcp = ((if has_mcp then .mcp else {} end)
                       | .servers = (((.servers // {}) +
                           {"context7": {url: "https://mcp.context7.com/mcp"}})))
+         else .
          end)
       elif has_mcp then
         .mcp.servers = ((.mcp.servers // {}) | del(."context7"))
