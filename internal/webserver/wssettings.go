@@ -163,7 +163,7 @@ func visRow(mode, key string) bool {
 func visRowFor(mode, key string) bool { return visRow(mode, key) }
 
 var wsSettingsTemplate = template.Must(template.New("wssettings").
-	Funcs(template.FuncMap{"vis": visRowFor}).
+	Funcs(template.FuncMap{"vis": visRowFor, "tcTip": tcTip}).
 	Parse(`
 {{define "ws-settings-empty"}}
 <section class="wssettings" id="ws-settings" data-screen="ws-settings">
@@ -334,7 +334,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
           </span>
           <span class="field-hint" data-role="tc-count">{{.SelCount}} of {{.UnitTotal}} selected</span>
           <span class="edotsel" data-role="settings-units">
-            {{range .Units}}<label{{if .Valid}} title="builds its component image once, then stays cached"{{end}}{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}
+            {{range .Units}}<label{{if .Valid}} title="{{tcTip .ID false}}"{{end}}{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}
           </span>
         </div>
         {{if .ImageMissing}}<span class="field-hint warn">image missing — build it under Settings › Images</span>{{end}}

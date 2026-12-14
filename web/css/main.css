@@ -381,11 +381,14 @@ body { background:var(--bg); color:var(--ink);
 .wssettings .settings-form label:not(.switch) { display:block; margin:6px 0; }
 .wssettings .settings-form .row { display:flex; align-items:center; gap:10px; }
 .wssettings .actions { display:flex; gap:8px; margin-top:10px; }
-/* the Modes row carries the wizard's layout (one line, switch group
-   right-aligned, the hint wraps below — see .wizard .row[data-row=modes]) */
-.wssettings .settings-form .row[data-row="modes"] { flex-wrap:wrap; }
-.wssettings .settings-form .row[data-row="modes"] .swgroup { margin-left:auto; }
-.wssettings .settings-form .row[data-row="modes"] .field-hint { flex-basis:100%; }
+/* the Modes and Add Ons rows carry the wizard's layout (one line, switch
+   group right-aligned, the hint wraps below — see .wizard .row[data-row=modes]) */
+.wssettings .settings-form .row[data-row="modes"],
+.wssettings .settings-form .row[data-row="addons"] { flex-wrap:wrap; }
+.wssettings .settings-form .row[data-row="modes"] .swgroup,
+.wssettings .settings-form .row[data-row="addons"] .swgroup { margin-left:auto; }
+.wssettings .settings-form .row[data-row="modes"] .field-hint,
+.wssettings .settings-form .row[data-row="addons"] .field-hint { flex-basis:100%; }
 /* the Toolchains row (#208, WP-4): the bundle chips + the multi-select
    stack under the label; the count and hints wrap below */
 .wssettings .settings-form .row[data-row="edition"] { flex-wrap:wrap; align-items:flex-start; }

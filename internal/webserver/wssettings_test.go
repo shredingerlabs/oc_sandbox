@@ -1683,7 +1683,7 @@ func TestFrontendWsSettingsWiring(t *testing.T) {
 		// the Modes row's switch labels keep the global .switch rule
 		// (inline-flex) — the block-stacked label rule must exclude them
 		`label:not(.switch)`,
-		`.row[data-row="modes"] .swgroup { margin-left:auto; }`,
+		`.wssettings .settings-form .row[data-row="addons"] .swgroup { margin-left:auto; }`,
 	} {
 		if !strings.Contains(css, want) {
 			t.Fatalf("main.css missing %q", want)

@@ -58,7 +58,7 @@ const wizardBundleDefault = "swdev"
 // payload (field names, defaults, hidden round-trip) keeps the previous
 // contract minus the removed inline-new rows.
 var wizardTemplate = template.Must(template.New("wizard").
-	Funcs(template.FuncMap{"vis": visRowFor}).
+	Funcs(template.FuncMap{"vis": visRowFor, "tcTip": tcTip}).
 	Funcs(iconFuncs).
 	Parse(`
 {{define "wizard"}}
@@ -110,7 +110,7 @@ var wizardTemplate = template.Must(template.New("wizard").
       <span class="edotsel units" data-role="wizard-units">
         <span class="sub" data-role="units-count">{{.SelCount}} of {{.UnitCount}} selected</span>
         <input type="hidden" name="units_present" value="1">
-        {{range .Units}}<label class="unit"{{if not .Valid}} data-invalid{{end}}{{if and .Valid .Cached}} title="component image already built — joining the set skips its build"{{else if .Valid}} title="builds its component image once, then stays cached"{{end}}><input type="checkbox" name="toolchain" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if .Cached}}<span class="cached">cached</span>{{end}}{{if not .Valid}}<span class="reason">{{.Reason}}</span>{{end}}</label>{{end}}
+        {{range .Units}}<label class="unit"{{if not .Valid}} data-invalid{{end}}{{if .Valid}} title="{{tcTip .ID .Cached}}"{{end}}><input type="checkbox" name="toolchain" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if .Cached}}<span class="cached">cached</span>{{end}}{{if not .Valid}}<span class="reason">{{.Reason}}</span>{{end}}</label>{{end}}
       </span>
       <div class="sub">The set image assembles these toolchains — a cached one skips its build.</div>
     </div>
