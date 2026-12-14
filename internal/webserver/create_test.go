@@ -315,7 +315,7 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 		`data-advanced-only`,                // #152 machinery: advanced-only rows marked
 		PresetsHint,                         // "presets, see Advanced" pointer
 		`Workspace › VCS Tracker`,           // the catalog pointer sub (entries are managed there, #227)
-		`data-row="stt"`,                       // ADR-0036 amendment: dictation owns a Standard-visible row
+		`data-row="addons"`,                    // ADR-0036 amendment: the dictation switch lives in the Add Ons row (#231)
 		`name="use_stt" value="on"`,            // the dictation switch …
 		`name="use_stt_present"`,               // … with its deactivation sentinel
 		`data-row="modes" data-advanced-only`,  // proxy/offline/CBM-UI/HIL stay advanced-only
@@ -345,6 +345,71 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 	for _, gone := range []string{`>New…</option>`, `>Add provider…</option>`, `name="vcs_kind"`, `name="provider_endpoint"`, `name="edition"`} {
 		if strings.Contains(doc, gone) {
 			t.Errorf("wizard must not carry the old edition row or inline catalog editing: found %q", gone)
+		}
+	}
+}
+
+// The Add Ons row (#231, ADR 0049): directly after Modes, the Modes
+// row's mixed visibility — in Standard the dictation switch alone
+// renders (the row renders when any member is visible); the retired
+// search_mode field never renders, its Add Ons replacement owns the
+// §6 search preset through the hidden-field defaults.
+func TestNewWorkspaceAddOnsRowStandard(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	resp, _ := http.Get(f.s.URL() + "workspaces/new")
+	doc := readAll(t, resp)
+	resp.Body.Close()
+	for _, want := range []string{
+		`data-row="addons"`,                        // the Add Ons row …
+		`name="use_stt" value="on"`,                // … dictation visible in Standard (ADR-0036)
+		`name="use_stt_present"`,                   // … with its deactivation sentinel
+		`OpenCode built-in — not available in Pi`, // the OpenCode Websearch hint (ADR 0049)
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("wizard Add Ons row misses %q:\n%s", want, doc)
+		}
+	}
+	for _, hidden := range []string{
+		`name="use_websearch"`, `name="use_searxng"`, `name="use_context7"`,
+		`name="search_mode"`, // the retired tri-state field never renders
+	} {
+		if strings.Contains(doc, hidden) {
+			t.Errorf("Standard wizard must hide %q (matrix §6):\n%s", hidden, doc)
+		}
+	}
+	// positioned directly after Modes (both settings surfaces, ADR 0049)
+	i, j := strings.Index(doc, `data-row="modes"`), strings.Index(doc, `data-row="addons"`)
+	if i < 0 || j < 0 || j < i {
+		t.Fatalf("Add Ons row must follow Modes (modes %d, addons %d)", i, j)
+	}
+}
+
+// Advanced reveals all four switches with the §6 preset states —
+// OpenCode Websearch off, SearXNG on, Context7 on, dictation off —
+// each with its deactivation sentinel.
+func TestNewWorkspaceAddOnsRowAdvanced(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	postForm(t, f.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
+	resp, _ := http.Get(f.s.URL() + "workspaces/new")
+	doc := readAll(t, resp)
+	resp.Body.Close()
+	for _, want := range []string{
+		`data-row="addons"`,
+		`>dictation<`, `name="use_stt" value="on"`, `name="use_stt_present"`,
+		`>OpenCode Websearch<`, `name="use_websearch" value="on"`, `name="use_websearch_present"`,
+		`>SearXNG<`, `name="use_searxng" value="on"`, `name="use_searxng_present"`,
+		`>Context7<`, `name="use_context7" value="on"`, `name="use_context7_present"`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("Advanced wizard Add Ons row misses %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, `name="use_websearch" value="on" checked`) {
+		t.Error("the §6 preset records OpenCode Websearch OFF — it must render unchecked")
+	}
+	for _, presetOn := range []string{"use_searxng", "use_context7"} {
+		if !strings.Contains(doc, `name="`+presetOn+`" value="on" checked`) {
+			t.Errorf("the §6 preset records %s ON — it must render checked:\n%s", presetOn, doc)
 		}
 	}
 }

@@ -58,6 +58,7 @@ const wizardBundleDefault = "swdev"
 // payload (field names, defaults, hidden round-trip) keeps the previous
 // contract minus the removed inline-new rows.
 var wizardTemplate = template.Must(template.New("wizard").
+	Funcs(template.FuncMap{"vis": visRowFor}).
 	Funcs(iconFuncs).
 	Parse(`
 {{define "wizard"}}
@@ -155,11 +156,18 @@ var wizardTemplate = template.Must(template.New("wizard").
       </span>
       <div class="sub">start.sh flags — apply on next start (presets, not pinning: the stored config stays the truth).</div>
     </div>
-    <div class="row" data-row="stt">
-      <span class="label">Dictation</span>
-      <label class="switch"><input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>
-      <div class="sub">local speech-to-text member — applies on next start</div>
+    {{if or (vis .Mode "stt") (vis .Mode "websearch") (vis .Mode "searxng") (vis .Mode "context7")}}
+    <div class="row" data-row="addons">
+      <span class="label">Add Ons</span>
+      <span class="swgroup">
+        {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
+        {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
+        {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
+        {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
+      </span>
+      <div class="sub">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode. Applies on next start.</div>
     </div>
+    {{end}}
     <div class="row hint" data-row="presets">{{.PresetsHint}}</div>
 
     </fieldset>
@@ -212,6 +220,7 @@ type wizardUnit struct {
 type wizardForm struct {
 	P     string // tokenized path prefix
 	Error string
+	Mode  string // display mode (the Add Ons row's per-member visibility)
 
 	FromRepo bool
 	RepoURL  string
@@ -246,6 +255,14 @@ type wizardForm struct {
 	STT         bool
 	STTPresent  bool // the row rendered (use_stt_present) — gates the patch
 
+	// The Add Ons toggles (ADR 0049, #231): the §6 creation preset —
+	// OpenCode Websearch off, SearXNG on, Context7 on — defaults each
+	// absent field; a rendered Advanced switch posts its own value over
+	// the default (each rides its per-toggle presence sentinel).
+	UseWebsearch bool
+	UseSearxng   bool
+	UseContext7  bool
+
 	Trackers    []catalogs.Tracker
 	Providers   []catalogs.Provider
 	PresetsHint string
@@ -271,17 +288,20 @@ type formFields []formField
 
 // wizardDefaults returns the §6 preset state the wizard opens with:
 // agent code, the swdev bundle preselected, start web, proxy off,
-// searxng, offline / CBM-UI off. HIL presets on iff the selection
-// carries a hardware unit (client-side preset — the checkbox posts the
-// preset).
+// OpenCode Websearch off, SearXNG on, Context7 on (the §6 preset mapped
+// onto the Add Ons toggles, ADR 0049), offline / CBM-UI off. HIL
+// presets on iff the selection carries a hardware unit (client-side
+// preset — the checkbox posts the preset).
 func wizardDefaults() wizardForm {
 	return wizardForm{
-		Agent:       "code",
-		VCS:         "none",
-		Provider:    "none",
-		StartOption: "web",
-		SearchMode:  "searxng",
-		STT:         false, // dictation default OFF (ADR-0036 amendment; the sandboxcfg.Create default)
+		Agent:        "code",
+		VCS:          "none",
+		Provider:     "none",
+		StartOption:  "web",
+		UseSearxng:   true,  // §6 preset: SearXNG stays the recorded default
+		UseContext7:  true,  // §6 preset: Context7 is an opt-out, default ON
+		UseWebsearch: false, // §6 preset: the built-in stays off
+		STT:          false, // dictation default OFF (ADR-0036 amendment; the sandboxcfg.Create default)
 	}
 }
 
@@ -297,6 +317,7 @@ func (s *Server) handleNewWorkspaceGET(w http.ResponseWriter, r *http.Request) {
 // (ADR-0038) never reach the pick list.
 func (s *Server) renderWizard(w http.ResponseWriter, f wizardForm) {
 	cat := s.wizardCatalog()
+	f.Mode = s.displayMode()
 	wizardResolveSelection(&f, cat)
 	s.fillWizardSelection(&f, cat)
 	if f.Agent != "pkm" { // pkm pins the set — the build-plan row hides

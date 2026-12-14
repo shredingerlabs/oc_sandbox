@@ -64,6 +64,12 @@ var matrix = []Row{
 	{Screen: "ws-settings", Key: "websearch", Label: "OpenCode Websearch", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "searxng", Label: "SearXNG", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "context7", Label: "Context7", AdvancedOnly: true},
+	// The wizard's Add Ons row (#231, ADR 0049): the same three
+	// Advanced-only switches ride ws-new; dictation (stt above) keeps
+	// its both-modes visibility there too.
+	{Screen: "ws-new", Key: "websearch", Label: "OpenCode Websearch", AdvancedOnly: true},
+	{Screen: "ws-new", Key: "searxng", Label: "SearXNG", AdvancedOnly: true},
+	{Screen: "ws-new", Key: "context7", Label: "Context7", AdvancedOnly: true},
 	// Recipe version editor (toolchain sets #211, WP-9): the per-row
 	// Edit recipe affordance on the Images screen's component and base
 	// rows — host-global build inputs, advanced-only.
