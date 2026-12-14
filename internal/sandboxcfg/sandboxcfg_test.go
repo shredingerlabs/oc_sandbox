@@ -13,7 +13,9 @@ import (
 
 // Golden for the materialized create payload (spec toolchain-sets §10):
 // toolchains is the first entry, container_edition is gone, the rest
-// matches the bash-era shape (ADR 0026 search_mode default included).
+// matches the bash-era shape (ADR 0026 search_mode default included) —
+// plus the Context7 toggle recorded ON at creation (ADR 0049: an opt-out
+// of the pre-toggle always-seeded behavior).
 const goldenCreate = `{
   "toolchains": [
     "cpp",
@@ -32,6 +34,7 @@ const goldenCreate = `{
   "repo_url": "",
   "search_mode": "websearch",
   "use_stt": false,
+  "use_context7": true,
   "setup_clone_complete": false,
   "setup_cbm_complete": false,
   "setup_skills_complete": false,

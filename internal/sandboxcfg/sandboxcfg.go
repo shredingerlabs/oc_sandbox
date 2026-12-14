@@ -264,6 +264,9 @@ func Create(home, path string, toolchains []string, modes []string, startOption,
 		// oc-stt member costs ~≤1.5 GB RAM — the switch, Standard-visible
 		// now, opts workspaces in explicitly).
 		{Key: "use_stt", Val: false},
+		// Context7 records ON at creation (ADR 0049: an opt-out of the
+		// pre-toggle always-seeded behavior).
+		{Key: "use_context7", Val: true},
 		{Key: "setup_clone_complete", Val: false},
 		{Key: "setup_cbm_complete", Val: false},
 		{Key: "setup_skills_complete", Val: false},
