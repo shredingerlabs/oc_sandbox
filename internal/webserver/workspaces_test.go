@@ -431,6 +431,101 @@ func TestWorkspacesHILChip(t *testing.T) {
 	}
 }
 
+// The card's search chips (#232, ADR 0049): per-tooling chips driven by
+// the effective add-on booleans — an "OpenCode Websearch" chip when
+// websearch is on, a "SearXNG" chip when searxng is on, both when
+// parallel, none when both off; legacy-read workspaces (absent
+// booleans, stored search_mode) render the chips their tri-state maps
+// to. Context7 and dictation stay chip-less. Advanced-only as before.
+func TestWorkspacesSearchChips(t *testing.T) {
+	home := t.TempDir()
+	websearchChip := `data-chip="search">OpenCode Websearch</span>`
+	searxngChip := `data-chip="search">SearXNG</span>`
+
+	// Materialized toggles (stored booleans win over the stale stored
+	// search_mode the seed carries).
+	rWeb := seedWorkspace(t, home, "toggles-websearch", "swdev", nil)
+	rSx := seedWorkspace(t, home, "toggles-searxng", "swdev", nil)
+	rBoth := seedWorkspace(t, home, "toggles-parallel", "swdev", nil)
+	rOff := seedWorkspace(t, home, "toggles-off", "swdev", nil)
+	rCtx7 := seedWorkspace(t, home, "toggles-context7", "swdev", nil)
+	for root, patches := range map[string]map[string]any{
+		rWeb:  {"use_websearch": true, "use_searxng": false},
+		rSx:   {"use_websearch": false, "use_searxng": true},
+		rBoth: {"use_websearch": true, "use_searxng": true},
+		rOff:  {"use_websearch": false, "use_searxng": false},
+		rCtx7: {"use_websearch": false, "use_searxng": false, "use_context7": true},
+	} {
+		for field, val := range patches {
+			b, ok := val.(bool)
+			if !ok {
+				t.Fatalf("patch %s: not a bool", field)
+			}
+			if err := sandboxcfg.PatchBool(home, sandboxcfg.Path(root), field, b); err != nil {
+				t.Fatalf("patch %s: %v", field, err)
+			}
+		}
+	}
+	// Legacy reads (booleans absent, stored search_mode rules).
+	rLegacyWeb := seedWorkspace(t, home, "legacy-websearch", "swdev", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(rLegacyWeb), "search_mode", "websearch"); err != nil {
+		t.Fatalf("patch search_mode: %v", err)
+	}
+	rLegacyNone := seedWorkspace(t, home, "legacy-none", "swdev", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(rLegacyNone), "search_mode", "none"); err != nil {
+		t.Fatalf("patch search_mode: %v", err)
+	}
+	// legacy-searxng rides the seed's own "search_mode": "searxng"
+	// (booleans absent — the pure legacy read).
+	seedWorkspace(t, home, "legacy-searxng", "swdev", nil)
+
+	// Standard display: the stored-value chips stay hidden — including
+	// the search chips (Advanced-only visibility unchanged).
+	s := startFixtureServer(t, home)
+	for _, name := range []string{
+		"toggles-parallel", "toggles-websearch", "toggles-searxng",
+		"legacy-websearch", "legacy-searxng", "toggles-off",
+		"legacy-none", "toggles-context7",
+	} {
+		if card := cardOf(t, s, name); strings.Contains(card, websearchChip) || strings.Contains(card, searxngChip) {
+			t.Fatalf("%s: search chips must not render in Standard display:\n%s", name, card)
+		}
+	}
+
+	// Advanced display: chips per active toggle, per legacy tri-state.
+	if err := config.SetDisplayMode(home, config.DisplayAdvanced); err != nil {
+		t.Fatalf("set advanced: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		want []string
+		not  []string
+	}{
+		{"toggles-websearch", []string{websearchChip}, []string{searxngChip}},
+		{"toggles-searxng", []string{searxngChip}, []string{websearchChip}},
+		{"toggles-parallel", []string{websearchChip, searxngChip}, nil},
+		{"toggles-off", nil, []string{websearchChip, searxngChip}},
+		{"legacy-websearch", []string{websearchChip}, []string{searxngChip}},
+		{"legacy-searxng", []string{searxngChip}, []string{websearchChip}},
+		{"legacy-none", nil, []string{websearchChip, searxngChip}},
+		// Context7 and dictation stay chip-less — the seeded cards
+		// carry use_stt true, this one use_context7 true.
+		{"toggles-context7", nil, []string{websearchChip, searxngChip}},
+	} {
+		card := cardOf(t, s, tc.name)
+		for _, want := range tc.want {
+			if !strings.Contains(card, want) {
+				t.Fatalf("%s: chip %q missing:\n%s", tc.name, want, card)
+			}
+		}
+		for _, no := range tc.not {
+			if strings.Contains(card, no) {
+				t.Fatalf("%s: must not render chip %q:\n%s", tc.name, no, card)
+			}
+		}
+	}
+}
+
 // Relative last-used date (§7): registry last_used rendered relative to
 // server time — hours, days, else the date; never a raw timestamp.
 func TestWorkspacesRelativeLastUsed(t *testing.T) {
