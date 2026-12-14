@@ -314,7 +314,7 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 		`name="provider_token"`,             // token input for the selected provider
 		`data-advanced-only`,                // #152 machinery: advanced-only rows marked
 		PresetsHint,                         // "presets, see Advanced" pointer
-		`Settings › VCS Tracker`,            // the catalog pointer sub (entries are managed there)
+		`Workspace › VCS Tracker`,           // the catalog pointer sub (entries are managed there, #227)
 		`data-row="stt"`,                       // ADR-0036 amendment: dictation owns a Standard-visible row
 		`name="use_stt" value="on"`,            // the dictation switch …
 		`name="use_stt_present"`,               // … with its deactivation sentinel
@@ -340,8 +340,8 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 	if strings.Contains(doc, `name="use_stt" value="on" checked`) {
 		t.Errorf("dictation preset must render unchecked (Create default OFF, ADR-0036 amendment)")
 	}
-	// inline catalog editing is gone in both modes (Settings › VCS
-	// Tracker / AI-Provider own the entries — the wizard only picks).
+	// inline catalog editing is gone in both modes (Workspace › VCS
+	// Tracker / AI-Provider own the entries — the wizard only picks, #227).
 	for _, gone := range []string{`>New…</option>`, `>Add provider…</option>`, `name="vcs_kind"`, `name="provider_endpoint"`, `name="edition"`} {
 		if strings.Contains(doc, gone) {
 			t.Errorf("wizard must not carry the old edition row or inline catalog editing: found %q", gone)
@@ -1030,8 +1030,8 @@ func TestCreateValidationRefusals(t *testing.T) {
 
 // The VCS and AI-provider selects list the catalog entries (§8); an
 // empty catalog leaves "none" the only choice — entries are created in
-// the catalog screens (Settings › VCS Tracker / AI-Provider), never
-// inline in the wizard.
+// the catalog screens (Workspace › VCS Tracker / AI-Provider, #227),
+// never inline in the wizard.
 func TestNewWorkspaceSelectsFeedFromCatalogs(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 

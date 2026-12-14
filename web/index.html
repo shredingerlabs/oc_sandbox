@@ -29,6 +29,12 @@
         <ul>
           <li><button data-nav="ws-open">Open<span class="count" data-role="ws-count"></span></button></li>
           <li><button data-nav="ws-new">New</button></li>
+          <!-- #227: the global catalogs ride the Workspace group beneath
+               New (presentation-only — screens, routes, nav identifiers
+               and count pills unchanged; Standard-visible, ADR-0031
+               semantics untouched). -->
+          <li><button data-nav="set-vcs">VCS Tracker<span class="count" data-role="vcs-count"></span></button></li>
+          <li><button data-nav="set-ai">AI-Provider<span class="count" data-role="ai-count"></span></button></li>
         </ul>
       </section>
       <section class="group" data-group="settings">
@@ -36,8 +42,6 @@
         <ul hidden>
           <li><button data-nav="set-ws">Workspace Settings</button></li>
           <li data-advanced-only><button data-nav="set-proxy">Proxy</button></li>
-          <li><button data-nav="set-vcs">VCS Tracker<span class="count" data-role="vcs-count"></span></button></li>
-          <li><button data-nav="set-ai">AI-Provider<span class="count" data-role="ai-count"></span></button></li>
           <li><button data-nav="set-import">Import Workspace</button></li>
           <li data-advanced-only><button data-nav="set-config">Export / Restore Config</button></li>
           <li><button data-nav="set-images">Images<span class="count" data-role="images-count"></span></button></li>

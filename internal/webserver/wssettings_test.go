@@ -143,6 +143,8 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 		`apply on <b>next start</b>`, // the next-start note
 		`data-row="provider"`,        // Standard row: AI-Provider
 		`data-row="vcs"`,             // Standard row: VCS Tracking
+		`Workspace › AI-Provider`,    // provider field-hint pointer to the catalog home (#227)
+		`Workspace › VCS Tracker`,    // VCS field-hint pointer to the catalog home (#227)
 		`data-row="modes"`,           // Standard row: dictation switch only
 		`name="use_stt"`,             // …the dictation switch (ADR-0036 amendment)
 		`data-act="setup-retry"`,     // first-run setup recovery (#161 link)

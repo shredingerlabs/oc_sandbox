@@ -67,7 +67,7 @@ _Avoid_: pin/pinned (the favorite is grouping, not pinning), starred, bookmark.
 ### Catalogs
 
 **catalog**:
-The global pair of reusable-settings lists managed in Settings → VCS Tracker / AI-Provider: the **tracker catalog** and the **provider catalog**. Catalog entries are reusable starting points picked at workspace creation, never workspace-specific state; a token is typed per workspace at creation and a catalog entry never holds a secret. Stored in `catalogs.json` in `$HOME/.config/oc-sandbox/` (third general config file: atomic writes, backups, restore), seeded one-time from existing workspaces during the rename migration. Entries are created and edited only in the catalog screens; the creation form's selects pick, never create — an empty catalog leaves "none" the only choice there.
+The global pair of reusable-settings lists managed in Workspace → VCS Tracker / AI-Provider (a 2026-12-14 move out of the Settings group; screens, routes and count pills unchanged): the **tracker catalog** and the **provider catalog**. Catalog entries are reusable starting points picked at workspace creation, never workspace-specific state; a token is typed per workspace at creation and a catalog entry never holds a secret. Stored in `catalogs.json` in `$HOME/.config/oc-sandbox/` (third general config file: atomic writes, backups, restore), seeded one-time from existing workspaces during the rename migration. Entries are created and edited only in the catalog screens; the creation form's selects pick, never create — an empty catalog leaves "none" the only choice there.
 _Avoid_: registry (workspaces.json's noun, and the per-entry global registry ADR-0023 rejected), preset (the removed GWDG flow), template (implementation metaphor).
 
 **catalog entry**:
