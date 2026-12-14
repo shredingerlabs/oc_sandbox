@@ -165,7 +165,7 @@ var wizardTemplate = template.Must(template.New("wizard").
         {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
         {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
       </span>
-      <div class="sub">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode. Applies on next start.</div>
+      <div class="sub">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode.</div>
     </div>
     {{end}}
     <div class="row hint" data-row="presets">{{.PresetsHint}}</div>
