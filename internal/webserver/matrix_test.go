@@ -143,7 +143,7 @@ func TestPresetsNotPinningModeSwitchNeverTouchesWorkspaceConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SearchMode != sandboxcfg.SearchSearxng || !cfg.UseProxy {
+	if cfg.UseWebsearch || !cfg.UseSearxng || !cfg.UseProxy {
 		t.Fatalf("stored values did not survive: %+v", cfg)
 	}
 

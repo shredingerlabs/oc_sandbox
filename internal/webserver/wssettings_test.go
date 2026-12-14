@@ -387,13 +387,19 @@ func TestWsSettingsPostPersistsNextStart(t *testing.T) {
 	// toolchain ids materialize canonically sorted (ADR 0042). The save
 	// materializes the add-on booleans (both search toggles off is the
 	// former none; the absent context7 sentinel keeps the stored ON) and
-	// writes the derived search_mode shim (ADR 0049, #233 removes it).
+	// drops the retired search_mode key (#233).
 	if !slices.Equal(cfg.Toolchains, []string{"arduino", "arm-embedded", "go", "micropython", "picoscope", "platformio", "pyvisa", "usb"}) ||
 		!cfg.ToolchainsStored ||
 		cfg.StartOption != "web" ||
-		!cfg.UseProxy || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 ||
-		cfg.SearchMode != "none" {
+		!cfg.UseProxy || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 {
 		t.Fatalf("next-start values not persisted: %+v", cfg)
+	}
+	raw, err := os.ReadFile(sandboxcfg.Path(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"search_mode"`) {
+		t.Fatalf("the save must drop the retired search_mode key:\n%s", raw)
 	}
 	if len(cfg.ContainerModes) != 2 || cfg.ContainerModes[0] != "offline" || cfg.ContainerModes[1] != "hil_mode" {
 		t.Fatalf("modes not persisted: %v", cfg.ContainerModes)
@@ -641,7 +647,8 @@ func TestWsSettingsCrossEditStickiness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SearchMode != "none" || !cfg.UseProxy || !slices.Equal(cfg.Toolchains, []string{"cpp", "go", "java", "rust"}) {
+	if cfg.UseProxy != true || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 ||
+		!slices.Equal(cfg.Toolchains, []string{"cpp", "go", "java", "rust"}) {
 		t.Fatalf("mode switch disturbed the stored truth: %+v", cfg)
 	}
 
@@ -666,7 +673,7 @@ func TestWsSettingsCrossEditStickiness(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(cfg.Toolchains, []string{"arduino", "arm-embedded", "go", "micropython", "picoscope", "platformio", "pyvisa", "usb"}) ||
-		cfg.SearchMode != "none" || !cfg.UseProxy {
+		!cfg.UseProxy || cfg.UseStt != true {
 		t.Fatalf("second edit lost the first edit's values: %+v", cfg)
 	}
 }

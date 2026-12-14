@@ -675,10 +675,17 @@ func TestCreateChainBlank(t *testing.T) {
 		t.Fatalf("sandbox_config.json: %v", err)
 	}
 	if !cfg.ToolchainsStored || !slices.Equal(cfg.Toolchains, []string{"cpp", "go", "java", "rust"}) ||
-		cfg.StartOption != "web" || cfg.SearchMode != "searxng" ||
+		cfg.StartOption != "web" || cfg.UseWebsearch || !cfg.UseSearxng || !cfg.UseContext7 ||
 		cfg.AIProvider != "none" || cfg.WorkspaceSource != "empty" || cfg.VCSTracking != "none" ||
 		len(cfg.ContainerModes) != 0 {
 		t.Fatalf("presets not recorded: %+v", cfg)
+	}
+	raw, err := os.ReadFile(sandboxcfg.Path(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"search_mode"`) {
+		t.Fatalf("creation must not record the retired search_mode key:\n%s", raw)
 	}
 	if cfg.UseStt {
 		t.Fatalf("Create default OFF must survive a post without use_stt fields: %+v", cfg)

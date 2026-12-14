@@ -15,7 +15,6 @@
   "ai_provider": "gwdg-saia",
   "workspace_source": "empty",
   "repo_url": "",
-  "search_mode": "websearch",
   "use_websearch": true,
   "use_searxng": false,
   "use_context7": true,

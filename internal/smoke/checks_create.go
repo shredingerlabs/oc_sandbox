@@ -148,17 +148,21 @@ func checkCreateChain(home, root string) Item {
 		}
 	}
 
-	// the §6 presets recorded (Standard mode: start web, searxng, proxy
-	// off, offline/CBM-UI off)
+	// the §6 presets recorded (Standard mode: start web, SearXNG on /
+	// OpenCode Websearch off per the §6 toggle mapping, proxy off,
+	// offline/CBM-UI off)
 	sc, scErr := os.ReadFile(filepath.Join(wsRoot, ".opencode_config", "sandbox_config.json"))
 	if scErr != nil {
 		p.reasonf("sandbox_config.json: %v", scErr)
 		return p.finish()
 	}
-	for _, want := range []string{`"start_option": "web"`, `"search_mode": "searxng"`, `"toolchains": [`, `"cpp"`, `"go"`, `"java"`, `"rust"`, `"use_stt": false`} {
+	for _, want := range []string{`"start_option": "web"`, `"use_websearch": false`, `"use_searxng": true`, `"toolchains": [`, `"cpp"`, `"go"`, `"java"`, `"rust"`, `"use_stt": false`} {
 		if !strings.Contains(string(sc), want) {
 			p.reasonf("sandbox_config.json misses %q", want)
 		}
+	}
+	if strings.Contains(string(sc), `"search_mode"`) {
+		p.reasonf("creation must not record the retired search_mode key")
 	}
 	for _, banned := range []string{"use_proxy\": true", `"offline"`, `"cbm_ui"`} {
 		if strings.Contains(string(sc), banned) {

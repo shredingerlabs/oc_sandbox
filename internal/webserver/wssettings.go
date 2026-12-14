@@ -437,8 +437,8 @@ func (s *Server) handleWsSettingsGET(w http.ResponseWriter, r *http.Request) {
 // sentinel); the merged write always starts from the stored truth, so
 // cross-editing Standard↔Advanced in either order just works. The save
 // materializes the three add-on booleans and drops the retired
-// search_mode key (the write IS the migration — a derived shim value
-// keeps legacy consumers green, #233 removes it). The posted toolchain
+// search_mode key (the write IS the migration — ADR 0049). The posted
+// toolchain
 // ids are validated against live discovery. Validations refuse what
 // start.sh would hard-exit on (ADR-0026); a refusal or a busy queue
 // re-renders the fragment with the message and writes nothing. Never

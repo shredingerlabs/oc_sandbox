@@ -187,14 +187,16 @@ func checkWebUISettings(home, root string) Item {
 	}
 	// The edition POST expands to the embedded bundle's ids, materialized.
 	// The save materializes the three add-on booleans (both search toggles
-	// off, context7 kept ON via the absent sentinel) and writes the
-	// derived search_mode shim (ADR 0049; #233 removes it).
+	// off, context7 kept ON via the absent sentinel) and drops the
+	// retired search_mode key (ADR 0049, #233).
 	if !reflect.DeepEqual(cfg.Toolchains, []string{"arduino", "arm-embedded", "go", "micropython", "picoscope", "platformio", "pyvisa", "usb"}) ||
 		!cfg.ToolchainsStored ||
 		!cfg.UseProxy || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 ||
-		cfg.SearchMode != "none" ||
 		len(cfg.ContainerModes) != 2 || !cfg.UseStt {
 		p.reasonf("next-start values not persisted: %+v", cfg)
+	}
+	if raw, err := os.ReadFile(sandboxcfg.Path(rootA)); err != nil || strings.Contains(string(raw), `"search_mode"`) {
+		p.reasonf("the save must drop the retired search_mode key (err %v):\n%s", err, raw)
 	}
 
 	// Cross-edit stickiness (matrix asserted): a Standard re-render never
@@ -215,7 +217,7 @@ func checkWebUISettings(home, root string) Item {
 		p.reasonf("second advanced edit: want 200, got %v", respStatusCT(resp))
 	}
 	cfg, _ = sandboxcfg.Read(sandboxcfg.Path(rootA), toolchainsRoot(root))
-	if cfg.SearchMode != "none" || !cfg.UseProxy || cfg.UseStt ||
+	if !cfg.UseProxy || cfg.UseStt ||
 		cfg.UseWebsearch || cfg.UseSearxng {
 		p.reasonf("second edit lost the first edit's values (or re-imposed stt): %+v", cfg)
 	}
@@ -225,8 +227,8 @@ func checkWebUISettings(home, root string) Item {
 	before := cfg
 	post(s.URL()+"workspaces/mural/settings", map[string]string{"use_searxng": "on", "use_searxng_present": "1"})
 	cfg, _ = sandboxcfg.Read(sandboxcfg.Path(rootA), toolchainsRoot(root))
-	if cfg.SearchMode != before.SearchMode {
-		p.reasonf("refused search_mode must not persist")
+	if cfg.UseSearxng != before.UseSearxng || cfg.UseProxy != before.UseProxy {
+		p.reasonf("refused searxng toggle must not persist: %+v vs %+v", before, cfg)
 	}
 
 	// VCS save: fresh credential write vector + the stored vcs_tracking
