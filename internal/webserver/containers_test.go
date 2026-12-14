@@ -326,7 +326,7 @@ func TestStartRunsScriptAndFlipsRegistry(t *testing.T) {
 		t.Fatalf("start.sh calls = %d, want 1", len(calls))
 	}
 	want := strings.Join([]string{root, "--edition", "swdev", "--container-id", id, "--hil_mode",
-		"--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach"}, "\x1f")
+		"--use_websearch", "on", "--use_searxng", "off", "--use_context7", "on", "--start_web", "--detach"}, "\x1f")
 	if calls[0] != want {
 		t.Fatalf("start.sh args = %q, want %q", strings.ReplaceAll(calls[0], "\x1f", " "), strings.ReplaceAll(want, "\x1f", " "))
 	}

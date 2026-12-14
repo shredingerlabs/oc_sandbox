@@ -18,7 +18,7 @@
 #   ai-provider <workspace-root> --name <n> --endpoint <u> --token <t> [--replace]
 #   opencode-config <workspace-root> --id <i> --name <n> --endpoint <u>
 #   ai-provider-remove <workspace-root> --id <i>
-#   search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off>
+#   search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>
 #   migrate-opencode-config <workspace-root>
 #   pi-config <workspace-root>
 #
@@ -498,30 +498,33 @@ cmd_opencode_config() {
 }
 
 # search-mode: brings the workspace's opencode.json into the configured
-# add-on search shape (ADR 0049) — additive per toggle, driven by the
-# two search toggles (the shaping does NOT read the retired
-# search_mode): --use_websearch on keeps/seeds {"provider": "random"}
-# only when the key is absent (a user pin survives), off removes it;
-# --use_searxng on keeps/seeds mcp.servers["searxng-mcp"] (other
-# servers and .mcp members stay), off removes only that entry; both off
-# strips both. Both values are required. The doc is written back only
+# add-on shape (ADR 0049) — additive per toggle, driven by the three
+# toggles (the shaping does NOT read the retired search_mode):
+# --use_websearch on keeps/seeds {"provider": "random"} only when the
+# key is absent (a user pin survives), off removes it; --use_searxng on
+# keeps/seeds mcp.servers["searxng-mcp"] (other servers and .mcp members
+# stay), off removes only that entry; both off strips both;
+# --use_context7 on keeps/seeds mcp.servers["context7"] only when the
+# entry is absent (a user-shaped entry survives), off removes only that
+# entry. All three values are required. The doc is written back only
 # when its content changes; a missing opencode.json is a no-op
-# (init-workspace.sh seeds the basic template). The Context7 entry
-# stays as it is today (its toggle shaping rides #230).
+# (init-workspace.sh seeds the basic template).
 cmd_search_mode() {
-  local workspace_path="" websearch="" searxng=""
+  local workspace_path="" websearch="" searxng="" context7=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --use_websearch) [[ $# -ge 2 ]] || die "--use_websearch requires a value" 2; websearch="$2"; shift 2 ;;
       --use_searxng)   [[ $# -ge 2 ]] || die "--use_searxng requires a value" 2; searxng="$2"; shift 2 ;;
+      --use_context7)  [[ $# -ge 2 ]] || die "--use_context7 requires a value" 2; context7="$2"; shift 2 ;;
       -*) die "Unknown argument: $1" 2 ;;
       *) [[ -z "$workspace_path" ]] || die "Unexpected argument: $1" 2; workspace_path="$1"; shift ;;
     esac
   done
 
-  [[ -n "$workspace_path" ]] || die "Usage: $0 search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off>" 2
+  [[ -n "$workspace_path" ]] || die "Usage: $0 search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>" 2
   [[ -n "$websearch" ]] || die "Missing --use_websearch" 2
   [[ -n "$searxng" ]] || die "Missing --use_searxng" 2
+  [[ -n "$context7" ]] || die "Missing --use_context7" 2
   case "$websearch" in
     on|off) ;;
     *) die "Unknown --use_websearch value: ${websearch} (use on|off)" 2 ;;
@@ -529,6 +532,10 @@ cmd_search_mode() {
   case "$searxng" in
     on|off) ;;
     *) die "Unknown --use_searxng value: ${searxng} (use on|off)" 2 ;;
+  esac
+  case "$context7" in
+    on|off) ;;
+    *) die "Unknown --use_context7 value: ${context7} (use on|off)" 2 ;;
   esac
   command -v jq >/dev/null 2>&1 || return 0
 
@@ -540,7 +547,7 @@ cmd_search_mode() {
   original=$(< "$config_file")
 
   local config
-  config=$(USE_WEBSEARCH="$websearch" USE_SEARXNG="$searxng" jq '
+  config=$(USE_WEBSEARCH="$websearch" USE_SEARXNG="$searxng" USE_CONTEXT7="$context7" jq '
     def has_mcp: ((.mcp? // null) | type) == "object";
     # The websearch toggle: on keeps/seeds the seed (absent-key-only —
     # a user pin survives), off strips it.
@@ -563,7 +570,21 @@ cmd_search_mode() {
       else
         .
       end
-  ' "$config_file") || die "Applying the search toggles (websearch=${websearch}, searxng=${searxng}) to opencode.json failed"
+    # The Context7 toggle: on keeps/seeds the docs MCP (absent-key-only —
+    # a user-shaped entry survives), off removes only its own entry.
+    | if $ENV.USE_CONTEXT7 == "on" then
+        (if ((.mcp.servers["context7"]? // null) | type) == "object"
+         then .
+         else .mcp = ((if has_mcp then .mcp else {} end)
+                      | .servers = (((.servers // {}) +
+                          {"context7": {url: "https://mcp.context7.com/mcp"}})))
+         end)
+      elif has_mcp then
+        .mcp.servers = ((.mcp.servers // {}) | del(."context7"))
+      else
+        .
+      end
+  ' "$config_file") || die "Applying the add-on toggles (websearch=${websearch}, searxng=${searxng}, context7=${context7}) to opencode.json failed"
 
   if [[ "$config" != "$original" ]]; then
     write_config_without_backup "$config_file" "$config" ||
@@ -702,11 +723,12 @@ pi_ensure_symlink() {
 # Pi 1.9.0 (schemas/mcp.schema.json + docs/mcp.md in the npm tarball):
 # top level { $schema, mcpServers }; codebase-memory-mcp (OpenCode's
 # local server converted per Pi's OpenCode conversion table: command
-# array -> command string, environment -> env) and context7 (remote ->
-# URL entry) always; searxng-mcp exactly when opencode.json carries it
-# — search-mode seeds it there before this seeder runs at the same
-# call site, so the mirror tracks every search-toggle change and the
-# agents stay in lockstep. OpenCode's websearch built-in is an OpenCode
+# array -> command string, environment -> env) always; context7 (remote
+# -> URL entry) and searxng-mcp exactly when opencode.json carries them
+# — search-mode seeds/removes them there before this seeder runs at the
+# same call site, so the mirror tracks every add-on-toggle change and
+# the agents stay in lockstep (ADR 0049 amends ADR 0048's "Context7
+# always"). OpenCode's websearch built-in is an OpenCode
 # tool, not an MCP server — never seeded. Pi's project config (.pi/
 # under the working dir) is deliberately NOT seeded: project config
 # loads only after project trust, so seeding the agent dir only keeps
@@ -734,8 +756,9 @@ pi_ensure_symlink() {
 # .pi_data/.managed-providers and .pi_data/.managed-mcp-servers) track
 # the OpenCode side — a provider removed from opencode.json disappears
 # from the mirror, a search-toggle switch away from searxng removes the
-# SearXNG entry (the mirror tracks the OpenCode side: search-mode drops
-# it from opencode.json, the seeder follows) — while entries the user
+# SearXNG entry and the Context7 toggle removes the Context7 entry (the
+# mirror tracks the OpenCode side: search-mode drops it from
+# opencode.json, the seeder follows) — while entries the user
 # hand-added to models.json or
 # mcp.json survive every re-seed untouched. Idempotent: written only
 # when the content changes; symlinks are replaced only when their
@@ -854,13 +877,20 @@ cmd_pi_config() {
   # mirrored exactly when opencode.json carries it — search-mode writes
   # it there before this seeder runs at the same call site (start.sh),
   # so the mirror tracks every search-toggle change and the agents stay
-  # in lockstep. The managed set: the two always-on servers + searxng-mcp
-  # when present. Managed entries are refreshed every seed; stale
-  # managed entries (the SearXNG MCP removed on the OpenCode side) are
-  # removed; entries the user hand-added to mcp.json survive untouched.
+  # in lockstep. Context7 is gated the same way (ADR 0049 amends ADR
+  # 0048's "Context7 always"): mirrored exactly when the OpenCode side
+  # carries it, so the ledgered managed entry disappears with the
+  # toggle. The managed set: codebase-memory-mcp always + the two
+  # toggled servers when present. Managed entries are refreshed every
+  # seed; stale managed entries (a toggled-off SearXNG MCP / Context7
+  # removed on the OpenCode side) are removed; entries the user
+  # hand-added to mcp.json survive untouched.
   local mcp_file="${pi_dir}/mcp.json"
   local mcp_ledger="${pi_dir}/.managed-mcp-servers"
-  local mcp_managed='{"codebase-memory-mcp": {"command": "/usr/local/bin/codebase-memory-mcp", "env": {"HOME": "/home/dev"}}, "context7": {"url": "https://mcp.context7.com/mcp"}}'
+  local mcp_managed='{"codebase-memory-mcp": {"command": "/usr/local/bin/codebase-memory-mcp", "env": {"HOME": "/home/dev"}}}'
+  if [[ -f "$config_file" ]] && jq -e '.mcp.servers? // {} | has("context7")' "$config_file" >/dev/null 2>&1; then
+    mcp_managed=$(jq -c '. + {"context7": {"url": "https://mcp.context7.com/mcp"}}' <<<"$mcp_managed")
+  fi
   if [[ -f "$config_file" ]] && jq -e '.mcp.servers? // {} | has("searxng-mcp")' "$config_file" >/dev/null 2>&1; then
     mcp_managed=$(jq -c '. + {"searxng-mcp": {"command": "mcp-searxng"}}' <<<"$mcp_managed")
   fi

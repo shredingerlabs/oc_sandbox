@@ -200,8 +200,9 @@ in-container, mounted only for Pi workspaces) is seeded at every start
 with the workspace's providers (apiKey a per-request `!cat` of the
 OpenCode credential file), the model list fetched from the provider
 endpoint (embed/rerank excluded; failure keeps the last list), MCP parity
-with OpenCode (codebase-memory-mcp + Context7 always, SearXNG exactly when
-search_mode is searxng), and `skills/`/`AGENTS.md` symlinks into the
+with OpenCode (codebase-memory-mcp always; Context7 and SearXNG exactly when
+the OpenCode side carries them — the add-on toggles, ADR 0049), and
+`skills/`/`AGENTS.md` symlinks into the
 mounted OpenCode config dir; hand-added entries survive every re-seed
 (the `.managed-providers`/`.managed-mcp-servers` ledgers mark the managed
 ones). First-run setup stays OpenCode; Pi is additive.
@@ -397,9 +398,15 @@ later from `<url>`.
 - `--edition <name>` – Manifest-bundle alias of `--toolchains` (refuses together
   with it)
 - `--use_proxy` – Egress proxy with allowlist (per-pod Squid under `127.0.0.1:3128`)
-- `--search_mode <none|websearch|searxng>` – Per-workspace web search: `websearch`
-  (Exa/Parallel, default), `searxng` (own SearXNG instance as a pod member, reached
-  via `127.0.0.1:8080` — incompatible with `--use_proxy`, ADR 0026), `none`
+- `--use_websearch <on|off>` – The built-in OpenCode websearch (Exa/Parallel;
+  default on)
+- `--use_searxng <on|off>` – Own SearXNG instance as a pod member, reached via
+  `127.0.0.1:8080` (default off; incompatible with `--use_proxy`, ADR 0026)
+- `--use_context7 <on|off>` – The Context7 docs MCP (default on; absent flag
+  reads on). Absent `--use_websearch`/`--use_searxng` flags mean the legacy
+  defaults (websearch on, searxng off)
+- `--search_mode <none|websearch|searxng>` – Deprecated tri-state (#233 removes
+  it): maps onto the toggles above wherever those are absent
 - `--offline` – Completely offline (no network)
 - `--hil_mode` – HIL tests with USB devices (oscilloscope, MCU)
 - `--cbm_ui` – CBM knowledge-graph UI (port 9749)

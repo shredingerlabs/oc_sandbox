@@ -219,11 +219,11 @@ func checkWebUIWorkspaces(home, root string) Item {
 	}
 
 	// StartArgs vector parity: start.sh <root> --edition … --container-id
-	// … --use_websearch/--use_searxng … --start_web --detach.
+	// … --use_websearch/--use_searxng/--use_context7 … --start_web --detach.
 	release <- struct{}{} // finish alpha #1 — the queued alpha op reuses
 	want := []string{rootA, "--edition", "swdev",
 		"--container-id", registry.ContainerIdentity(rootA),
-		"--use_stt", "--use_websearch", "off", "--use_searxng", "on", "--start_web", "--detach"}
+		"--use_stt", "--use_websearch", "off", "--use_searxng", "on", "--use_context7", "on", "--start_web", "--detach"}
 	waitForBashCount(p, &mu, &bashArgs, 1, "alpha start.sh call")
 	got := bashArgsSnapshot(&mu, &bashArgs)
 	if !argsTailMatch(got[0], want) {

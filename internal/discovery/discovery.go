@@ -26,12 +26,13 @@ var reservedModes = map[string]bool{
 	"help":         true,
 	"use_proxy":    true,
 	"use_stt":      true,
-	// ADR 0049: the search toggles ride every start vector — never a
+	// ADR 0049: the add-on toggles ride every start vector — never a
 	// discovered mode. --search_mode stays reserved until #233 removes
 	// the retired flag.
 	"search_mode":   true,
 	"use_websearch": true,
 	"use_searxng":   true,
+	"use_context7":  true,
 }
 
 var flagRe = regexp.MustCompile(`(?m)(^|\s)--([a-zA-Z0-9_-]+)`)

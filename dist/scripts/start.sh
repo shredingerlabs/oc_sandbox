@@ -25,6 +25,8 @@
 #                      (off by default; not combinable with --use_proxy,
 #                      ADR 0026). Absent flags mean the legacy defaults;
 #                      --search_mode (deprecated, #233) still parses.
+#   --use_context7     on|off — the Context7 docs MCP (on by default;
+#                      absent flag reads on)
 #   --offline          no network (local models only)
 #   --hil_mode         USB passthrough for oscilloscope (scope0) and MCU (ttyUSB*, ttyACM*, ttyAMA*)
 #   --cbm_ui           enables the CBM graph UI on port 9749
@@ -72,6 +74,7 @@ if [[ "$WORKSPACE_ROOT" == "--help" || "$WORKSPACE_ROOT" == "-h" ]]; then
   echo "  --use_stt          start the oc-stt pod member (local dictation)"
   echo "  --use_websearch <on|off>  the built-in OpenCode websearch (default on)"
   echo "  --use_searxng <on|off>    the SearXNG member + MCP (default off)"
+  echo "  --use_context7 <on|off>   the Context7 docs MCP (default on)"
   echo "  --offline          no network (--network=none)"
   echo "  --hil_mode         USB passthrough for oscilloscope and MCU devices"
   echo "  --cbm_ui           enable the CBM graph UI on port 9749"
@@ -82,7 +85,7 @@ if [[ "$WORKSPACE_ROOT" == "--help" || "$WORKSPACE_ROOT" == "-h" ]]; then
   exit 0
 fi
 if [[ -z "$WORKSPACE_ROOT" ]]; then
-  echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
+  echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--use_context7 <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
   echo "" >&2
   echo "  <workspace-root>        path to the workspace root (see init-workspace.sh)" >&2
   echo "  --toolchains <ids>    comma-separated toolchain ids (order-free; \"\" = base-only set)" >&2
@@ -91,6 +94,7 @@ if [[ -z "$WORKSPACE_ROOT" ]]; then
   echo "  --use_stt             start the oc-stt pod member (local dictation)" >&2
   echo "  --use_websearch <on|off>  the built-in OpenCode websearch (default on)" >&2
   echo "  --use_searxng <on|off>    the SearXNG member + MCP (default off)" >&2
+  echo "  --use_context7 <on|off>   the Context7 docs MCP (default on)" >&2
   echo "  --offline             no network (--network=none)" >&2
   echo "  --hil_mode            USB passthrough for oscilloscope + MCU devices" >&2
   echo "  --cbm_ui              enable the CBM graph UI on port 9749" >&2
@@ -108,8 +112,10 @@ USE_STT=false
 # toggles wherever the new flags are absent.
 USE_WEBSEARCH=true
 USE_SEARXNG=false
+USE_CONTEXT7=true
 USE_WEBSEARCH_GIVEN=0
 USE_SEARXNG_GIVEN=0
+USE_CONTEXT7_GIVEN=0
 SEARCH_MODE="websearch"
 OFFLINE=false
 HIL_MODE=false
@@ -159,6 +165,16 @@ while [[ $# -gt 0 ]]; do
       USE_SEARXNG_GIVEN=1
       shift 2
       ;;
+    --use_context7)
+      [[ $# -ge 2 ]] || { echo "--use_context7 requires a value" >&2; exit 1; }
+      case "$2" in
+        on)  USE_CONTEXT7=true ;;
+        off) USE_CONTEXT7=false ;;
+        *)   echo "Error: --use_context7 expects on|off, got: $2" >&2; exit 1 ;;
+      esac
+      USE_CONTEXT7_GIVEN=1
+      shift 2
+      ;;
     --search_mode)
       [[ $# -ge 2 ]] || { echo "--search_mode requires a value" >&2; exit 1; }
       SEARCH_MODE="$2"
@@ -177,7 +193,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       echo "Unknown flag: $1" >&2
-      echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
+      echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--use_context7 <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
       exit 1
       ;;
   esac
@@ -434,16 +450,19 @@ fi
 if [[ -f "${CONFIG_DIR}/opencode.json" ]] && command -v jq >/dev/null 2>&1; then
   bash "${SCRIPT_DIR}/configure-workspace.sh" migrate-opencode-config "$WORKSPACE_ROOT" ||
     echo "Warning: opencode.json v2 migration failed — it retries on the next start or the first provider edit." >&2
-  # Apply the search toggles to opencode.json (ADR 0049): the built-in
-  # websearch seed and/or the SearXNG MCP — additive per toggle, driven
-  # by the effective booleans (not a derived mode). Idempotent, writes
-  # only on change; failure does not block the start.
+  # Apply the add-on toggles to opencode.json (ADR 0049): the built-in
+  # websearch seed, the SearXNG MCP and the Context7 docs MCP — additive
+  # per toggle, driven by the effective booleans (not a derived mode).
+  # Idempotent, writes only on change; failure does not block the start.
   shape_websearch=off
   shape_searxng=off
+  shape_context7=off
   if $USE_WEBSEARCH; then shape_websearch=on; fi
   if $USE_SEARXNG; then shape_searxng=on; fi
+  if $USE_CONTEXT7; then shape_context7=on; fi
   bash "${SCRIPT_DIR}/configure-workspace.sh" search-mode "$WORKSPACE_ROOT" \
-    --use_websearch "$shape_websearch" --use_searxng "$shape_searxng" ||
+    --use_websearch "$shape_websearch" --use_searxng "$shape_searxng" \
+    --use_context7 "$shape_context7" ||
     echo "Warning: applying search-mode to opencode.json failed — it retries on the next start." >&2
   # Pi config mirror (#219): seed .pi_data/models.json when the resolved
   # set contains pi-agent — the same condition that gates the agent-dir

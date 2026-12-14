@@ -942,9 +942,7 @@ func TestCreateConfirmAddOnsRoundTrip(t *testing.T) {
 // The first start of a freshly created workspace runs exactly the
 // recorded toggles (#231): the stored §6 preset (OpenCode Websearch
 // off, SearXNG on) flows through the #229 flag builders onto every
-// start vector; the recorded Context7 ON rides start.sh's legacy
-// default (an absent flag reads on) until the #230 agent's
-// --use_context7 flag + shared-helper change lands in SearchFlags.
+// start vector.
 func TestCreateFirstStartArgVector(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	sse := sseReader(t, f.s)
@@ -959,7 +957,7 @@ func TestCreateFirstStartArgVector(t *testing.T) {
 		t.Fatalf("precondition: the recorded toggles = %+v", cfg)
 	}
 	got := openworkspace.StartArgs(root, cfg, "abc123def456", "web")
-	for _, want := range [][]string{{"--use_websearch", "off"}, {"--use_searxng", "on"}} {
+	for _, want := range [][]string{{"--use_websearch", "off"}, {"--use_searxng", "on"}, {"--use_context7", "on"}} {
 		i := slices.Index(got, want[0])
 		if i < 0 || i+1 >= len(got) || got[i+1] != want[1] {
 			t.Errorf("first-start vector = %v, want %s %s", got, want[0], want[1])

@@ -15,9 +15,9 @@ A toolchain-set development sandbox running OpenCode in rootless Podman containe
   LaTeX, …) plus any custom mix; every workspace's image is assembled
   content-addressed at build time — adding an already-built toolchain costs
   seconds, a never-built one costs one build reused by every workspace thereafter
-- **Search tools** — per-workspace web search: OpenCode `websearch` (Exa/Parallel,
-  no API key), a per-workspace SearXNG pod member, or none; Context7-MCP for docs
-  search in every mode
+- **Add-ons** — independent per-workspace toggles: OpenCode `websearch`
+  (Exa/Parallel, no API key) and a per-workspace SearXNG pod member (both can
+  run side by side), plus the Context7 docs MCP (on by default, opt-out)
 - **Hardware in Loop (HIL) mode** — USB oscilloscope (PicoScope) and
   microcontroller device passthrough for HIL tests
 - **Dictation** — speak a prompt into the OpenCode TUI: per-workspace local
@@ -259,8 +259,8 @@ A workspace whose stored toolchain set contains `pi-agent` gets:
     start (embedding/rerank models excluded); an unreachable endpoint
     keeps the last good list and never blocks the start;
   - **MCP servers** — the same set OpenCode gets: `codebase-memory-mcp`
-    and Context7 always, the SearXNG MCP exactly when the workspace's
-    search mode is `searxng`;
+    always; Context7 and the SearXNG MCP exactly when the OpenCode side
+    carries them (the Context7/SearXNG toggles, ADR 0049);
   - **skills and AGENTS.md** — shared through symlinks into the mounted
     OpenCode config dir: one source of truth, and a skill added later
     (e.g. by the first-run setup) is visible to Pi on the next start
