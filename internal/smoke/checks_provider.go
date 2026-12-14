@@ -489,9 +489,7 @@ func checkPermsFile(p *phase, path string, want os.FileMode) {
 
 // checkProviderBlock parses opencode.json (fresh, merged, cred or
 // migrated) and validates the generated providers.<id> block plus the
-// plugin entry (v2 schema, ADR 0025). The pinned discovery entry is only
-// required for non-migrated configs: migration preserves v1 plugin pins
-// verbatim. credRef is the expected
+// plugin entry (v2 schema, ADR 0025). credRef is the expected
 // settings.apiKey value; empty = no apiKey key allowed. On fresh builds
 // the basic template keys must be there as well.
 func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag string) {
