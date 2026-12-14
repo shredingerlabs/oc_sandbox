@@ -161,9 +161,9 @@ var wizardTemplate = template.Must(template.New("wizard").
       <span class="label">Add Ons</span>
       <span class="swgroup">
         {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
-        {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
-        {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
-        {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
+        {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{else}}<input type="hidden" name="use_websearch" value="{{if .UseWebsearch}}on{{else}}off{{end}}"><input type="hidden" name="use_websearch_present" value="1">{{end}}
+        {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{else}}<input type="hidden" name="use_searxng" value="{{if .UseSearxng}}on{{else}}off{{end}}"><input type="hidden" name="use_searxng_present" value="1">{{end}}
+        {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{else}}<input type="hidden" name="use_context7" value="{{if .UseContext7}}on{{else}}off{{end}}"><input type="hidden" name="use_context7_present" value="1">{{end}}
       </span>
       <div class="sub">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode.</div>
     </div>
@@ -257,7 +257,11 @@ type wizardForm struct {
 	// The Add Ons toggles (ADR 0049, #231): the §6 creation preset —
 	// OpenCode Websearch off, SearXNG on, Context7 on — defaults each
 	// absent field; a rendered Advanced switch posts its own value over
-	// the default (each rides its per-toggle presence sentinel).
+	// the default (each rides its per-toggle presence sentinel). In
+	// Standard the preset rides literal hidden inputs (value + sentinel,
+	// the pre-toggle hidden search_mode field's mechanism), so the POST
+	// itself carries the §6 preset — the server default only backstops a
+	// fieldless (crafted) post.
 	UseWebsearch bool
 	UseSearxng   bool
 	UseContext7  bool
@@ -694,9 +698,11 @@ func (s *Server) parseWizardForm(r *http.Request) wizardForm {
 	f.STT = r.PostFormValue("use_stt") == "on" // absent (fieldless post) keeps the OFF default
 	f.STTPresent = r.PostFormValue("use_stt_present") == "1"
 	// The Add Ons toggles (#231, ADR 0049): a rendered Advanced switch
-	// posts over the §6 preset (each rides its per-toggle sentinel); an
-	// absent member keeps the preset — the hidden presets ride hidden
-	// fields in Standard (presets, not pinning).
+	// posts over the §6 preset (each rides its per-toggle sentinel); in
+	// Standard the hidden preset inputs post the preset itself (value +
+	// sentinel — "hidden presets ride hidden fields, exactly as today"),
+	// and an absent member keeps the server default (the crafted-post
+	// backstop; presets, not pinning).
 	if r.PostFormValue("use_websearch_present") == "1" {
 		f.UseWebsearch = r.PostFormValue("use_websearch") == "on"
 	}

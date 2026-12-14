@@ -226,9 +226,11 @@ func (f createFixture) seedCatalog(t *testing.T) {
 
 // blankForm is the minimal create payload (image exists): the §6 preset
 // selection — the swdev bundle's members as the toolchain multi-select.
-// The Add Ons toggles are absent: their hidden-field defaults carry the
-// §6 search/Context7 preset (OpenCode Websearch off, SearXNG on,
-// Context7 on), dictation rides its D9 patch semantics.
+// The Add Ons toggles stay absent: a Standard browser post would carry
+// the hidden §6 presets (use_websearch off / use_searxng on /
+// use_context7 on + sentinels) — the tests that exercise the recording
+// set them explicitly; absent fields keep the server default (the
+// crafted-post backstop), dictation rides its D9 patch semantics.
 func (f createFixture) blankForm() url.Values {
 	return url.Values{
 		"source":       {"blank"},
@@ -355,8 +357,9 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 // The Add Ons row (#231, ADR 0049): directly after Modes, the Modes
 // row's mixed visibility — in Standard the dictation switch alone
 // renders (the row renders when any member is visible); the retired
-// search_mode field never renders, its Add Ons replacement owns the
-// §6 search preset through the hidden-field defaults.
+// search_mode field never renders, and the §6 add-on preset rides
+// literal hidden inputs (value + sentinel — the pre-toggle hidden
+// search_mode field's mechanism).
 func TestNewWorkspaceAddOnsRowStandard(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	resp, _ := http.Get(f.s.URL() + "workspaces/new")
@@ -367,13 +370,21 @@ func TestNewWorkspaceAddOnsRowStandard(t *testing.T) {
 		`name="use_stt" value="on"`,               // … dictation visible in Standard (ADR-0036)
 		`name="use_stt_present"`,                  // … with its deactivation sentinel
 		`OpenCode built-in — not available in Pi`, // the OpenCode Websearch hint (ADR 0049)
+		// the §6 preset rides hidden inputs (websearch off / searxng on /
+		// context7 on), each with its sentinel:
+		`name="use_websearch" value="off"`, `name="use_websearch_present"`,
+		`name="use_searxng" value="on"`, `name="use_searxng_present"`,
+		`name="use_context7" value="on"`, `name="use_context7_present"`,
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("wizard Add Ons row misses %q:\n%s", want, doc)
 		}
 	}
 	for _, hidden := range []string{
-		`name="use_websearch"`, `name="use_searxng"`, `name="use_context7"`,
+		`>OpenCode Websearch<`, `>SearXNG<`, `>Context7<`, // no rendered switch labels
+		`type="checkbox" name="use_websearch"`,
+		`type="checkbox" name="use_searxng"`,
+		`type="checkbox" name="use_context7"`,
 		`name="search_mode"`, // the retired tri-state field never renders
 	} {
 		if strings.Contains(doc, hidden) {
@@ -753,18 +764,25 @@ func TestCreateChainSttPatchSemantics(t *testing.T) {
 	}
 }
 
-// Creation records the Add Ons toggles (ADR 0049, #231): the §6 preset —
-// OpenCode Websearch off, SearXNG on, Context7 on — is recorded from
-// the hidden-field defaults in Standard (the hidden presets ride hidden
-// fields, the presets-not-pinning contract); an Advanced post records
-// the toggled values instead. Dictation keeps its D9 patch semantics
-// (unchanged, ADR-0036).
+// Creation records the Add Ons toggles (ADR 0049, #231): a Standard
+// post carries the §6 preset — OpenCode Websearch off, SearXNG on,
+// Context7 on — in the literal hidden preset fields (recorded from the
+// POST, not the server default; the default only backstops a fieldless
+// post), an Advanced post records the toggled values instead. Dictation
+// keeps its D9 patch semantics (unchanged, ADR-0036).
 func TestCreateChainRecordsAddOnToggles(t *testing.T) {
-	// Standard: a post without add-on fields records the §6 preset —
+	// Standard: the hidden preset fields post the §6 preset —
 	// materialized as the three booleans beside use_stt.
 	f := newCreateFixture(t, imageExistsScript(true))
 	sse := sseReader(t, f.s)
-	f.confirm(t, f.blankForm())
+	vals := f.blankForm()
+	vals.Set("use_websearch", "off")
+	vals.Set("use_websearch_present", "1")
+	vals.Set("use_searxng", "on")
+	vals.Set("use_searxng_present", "1")
+	vals.Set("use_context7", "on")
+	vals.Set("use_context7_present", "1")
+	f.confirm(t, vals)
 	waitDone(t, sse)
 	root := registry.CanonicalPath(f.home + "/ws/demo")
 	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
@@ -788,7 +806,7 @@ func TestCreateChainRecordsAddOnToggles(t *testing.T) {
 	// sentinel decides, not the checkbox.
 	f2 := newCreateFixture(t, imageExistsScript(true))
 	sse2 := sseReader(t, f2.s)
-	vals := f2.blankForm()
+	vals = f2.blankForm()
 	vals.Set("use_websearch_present", "1") // rendered, checkbox absent = unchecked
 	vals.Set("use_searxng_present", "1")
 	vals.Set("use_context7_present", "1")
