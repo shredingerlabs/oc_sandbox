@@ -43,13 +43,20 @@ func preVisible(st updateState) bool { return preRowVisible(st.Pre, st.Latest) }
 // (re-installing the same tag buys nothing).
 func preCurrent(st updateState) bool { return st.Pre != "" && st.Installed == st.Pre }
 
-// preRowText renders the prerelease row: the latest prerelease tag,
-// marked current when installed is exactly it (ADR-0046).
-func preRowText(st updateState) string {
-	if preCurrent(st) {
-		return "Latest prerelease: " + st.Pre + " (current)"
-	}
-	return "Latest prerelease: " + st.Pre
+// releaseBase is the GitHub release page the version tags anchor to
+// (#225): the tag is appended exactly as stored — no normalization, and
+// the link is blind (no existence check; a deleted release 404s).
+const releaseBase = "https://github.com/shredingerlabs/oc_sandbox/releases/tag/"
+
+// hasTag reports whether a row value is a real release tag — anything
+// but the "unknown" fallback or empty anchors (#225).
+func hasTag(v string) bool { return v != "" && v != "unknown" }
+
+// latestLinked reports whether the "Latest version" row anchors its
+// tag (#225): only the tag branch — not-checked and check-failed stay
+// plain.
+func latestLinked(st updateState) bool {
+	return st.Checked && !st.CheckFailed && hasTag(st.Latest)
 }
 
 // isPreInstalled reports whether the installed version is a prerelease
@@ -86,18 +93,14 @@ func writeUpdateCard(w http.ResponseWriter, st updateState) {
 	}
 }
 
-// latestRow renders the "Latest version" row: not checked yet, check
-// failed, or the tag.
+// latestRow renders the "Latest version" row's plain text: not checked
+// yet or check failed — the tag branch anchors in the template (#225).
 func latestRow(st updateState) string {
 	switch {
 	case !st.Checked:
 		return "Latest version: checking…"
-	case st.CheckFailed:
-		return "Latest version: not available (check failed)"
-	case st.Latest == "":
-		return "Latest version: not available (check failed)"
 	default:
-		return "Latest version: " + st.Latest
+		return "Latest version: not available (check failed)"
 	}
 }
 
@@ -127,13 +130,17 @@ func inRun(phase string) bool {
 
 // updateCardTmpl renders the Update card fragment. The verdict rows are
 // the phase rendering (§12): purely from the updater state — the same
-// state the SSE `update` event carries. The prerelease row and its
+// state the SSE `update` event carries. The three version tags anchor
+// to their GitHub release page (#225) — the server template and the
+// SSE renderer agree. The prerelease row and its
 // danger action render only while the latest prerelease is strictly
 // newer than the latest regular release (ADR-0046).
 var updateCardTmpl = template.Must(template.New("updatecard").
 	Funcs(template.FuncMap{
 		"latestRow":       latestRow,
-		"preRowText":      preRowText,
+		"latestLinked":    latestLinked,
+		"releaseBase":     func() string { return releaseBase },
+		"hasTag":          hasTag,
 		"preVisible":      preVisible,
 		"preCurrent":      preCurrent,
 		"isPreInstalled":  isPreInstalled,
@@ -149,9 +156,9 @@ var updateCardTmpl = template.Must(template.New("updatecard").
 		`<section class="update-card" data-role="update-card">
   <h2>Update</h2>
   <div class="rows">
-    <div class="row" data-role="update-installed">Installed version: {{.Installed}}</div>
-    <div class="row" data-role="update-latest">{{latestRow .}}</div>
-    <div class="row" data-role="update-prerelease"{{if not (preVisible .)}} hidden{{end}}>{{preRowText .}}</div>
+    <div class="row" data-role="update-installed">Installed version: {{if hasTag .Installed}}<a href="{{releaseBase}}{{.Installed}}" target="_blank" rel="noopener noreferrer">{{.Installed}}</a>{{else}}{{.Installed}}{{end}}</div>
+    <div class="row" data-role="update-latest">{{if latestLinked .}}Latest version: <a href="{{releaseBase}}{{.Latest}}" target="_blank" rel="noopener noreferrer">{{.Latest}}</a>{{else}}{{latestRow .}}{{end}}</div>
+    <div class="row" data-role="update-prerelease"{{if not (preVisible .)}} hidden{{end}}>Latest prerelease: {{if .Pre}}<a href="{{releaseBase}}{{.Pre}}" target="_blank" rel="noopener noreferrer">{{.Pre}}</a>{{if preCurrent .}} (current){{end}}{{end}}</div>
     <div class="row verdict" data-role="update-verdict" data-phase="{{.Phase}}">{{verdictRow .}}</div>
     <div class="row warn" data-role="update-error"{{if not .RunErr}} hidden{{end}}>{{if .RunErr}}Update failed: {{.RunErr}}{{end}}</div>
     <div class="row note" data-role="update-note"{{if not .Updated}} hidden{{end}}>Update installed — restart oc-sandbox to apply.</div>

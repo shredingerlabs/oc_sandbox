@@ -1,6 +1,7 @@
 package webserver
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestUpdateFragmentRendersCard(t *testing.T) {
 
 	doc := body(t, get(t, s.URL()+"update"))
 	for _, want := range []string{
-		"Installed version: v1.0.0",
+		`Installed version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">v1.0.0</a>`, // #225 anchored tag
 		"Latest version: checking…",
 		"data-role=\"update-check\"",              // Check now
 		"data-role=\"update-run\"",                // Update
@@ -64,7 +65,8 @@ func TestUpdateFragmentRendersPhases(t *testing.T) {
 	u.preCheck = noPre
 	u.Check()
 	doc := body(t, get(t, s.URL()+"update"))
-	if !strings.Contains(doc, "Latest version: v2.0.0") || !strings.Contains(doc, "Update available!") {
+	if !strings.Contains(doc, `Latest version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v2.0.0" target="_blank" rel="noopener noreferrer">v2.0.0</a>`) ||
+		!strings.Contains(doc, "Update available!") {
 		t.Fatalf("available card:\n%s", doc)
 	}
 
@@ -142,7 +144,7 @@ func TestUpdateFragmentPrereleaseRow(t *testing.T) {
 
 	doc := body(t, get(t, s.URL()+"update"))
 	for _, want := range []string{
-		"Latest prerelease: v3.0.0-beta",
+		`Latest prerelease: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v3.0.0-beta" target="_blank" rel="noopener noreferrer">v3.0.0-beta</a>`, // #225 anchored tag
 		`data-role="update-run-prerelease"`, // the danger action
 		`data-confirm-popup`,
 		`data-confirm-title="Update to prerelease?"`,
@@ -262,6 +264,104 @@ func TestUpdateRunPrereleaseEndpoint(t *testing.T) {
 	waitForUpdates(t, subscribe(s.hub), PhaseApplied)
 	if started != 1 {
 		t.Fatalf("run script executed %d times, want exactly 1", started)
+	}
+}
+
+// The three version rows anchor their tags to the GitHub release page
+// (#225): the tag appended exactly as stored (no normalization), a new
+// tab with noopener noreferrer, only the tag inside the anchor. The
+// plain-text renders stay plain: "checking…", "(check failed)", the
+// "unknown" fallback. The link is blind — no existence check.
+func TestUpdateFragmentReleaseLinks(t *testing.T) {
+	s := New(Options{BasePort: 0, Version: "v1.0.0", InstallRoot: t.TempDir()})
+	if err := s.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	// Before the first check: the installed tag anchors, "checking…"
+	// stays plain.
+	doc := body(t, get(t, s.URL()+"update"))
+	if !strings.Contains(doc, `Installed version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">v1.0.0</a>`) {
+		t.Fatalf("installed row missing the release anchor:\n%s", doc)
+	}
+	if !strings.Contains(doc, "Latest version: checking…") || strings.Contains(doc, `releases/tag/checking`) {
+		t.Fatalf("checking… must stay plain text:\n%s", doc)
+	}
+
+	// The latest tag anchors exactly as carried — the suffix survives.
+	u := s.updater
+	u.check = func() (string, error) { return "v2.0.0-rc1", nil }
+	u.preCheck = noPre
+	u.Check()
+	doc = body(t, get(t, s.URL()+"update"))
+	if !strings.Contains(doc, `Latest version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v2.0.0-rc1" target="_blank" rel="noopener noreferrer">v2.0.0-rc1</a>`) {
+		t.Fatalf("latest row missing the release anchor:\n%s", doc)
+	}
+
+	// A failed check renders the reason plain — no dead link.
+	u.check = func() (string, error) { return "", errors.New("boom") }
+	u.Check()
+	doc = body(t, get(t, s.URL()+"update"))
+	if !strings.Contains(doc, "Latest version: not available (check failed)") ||
+		strings.Contains(doc, "releases/tag/v2.0.0-rc1") {
+		t.Fatalf("check failed must stay plain text:\n%s", doc)
+	}
+}
+
+// The "unknown" fallback stays plain text — never a link to nothing
+// (#225).
+func TestUpdateFragmentUnknownInstalledPlain(t *testing.T) {
+	s := New(Options{BasePort: 0, InstallRoot: t.TempDir()}) // no VERSION file, no compiled version
+	if err := s.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	doc := body(t, get(t, s.URL()+"update"))
+	if !strings.Contains(doc, "Installed version: unknown") || strings.Contains(doc, "releases/tag/") {
+		t.Fatalf("unknown fallback must stay plain text:\n%s", doc)
+	}
+}
+
+// The prerelease tag anchors too; the "(current)" marker stays outside
+// the anchor (#225).
+func TestUpdateFragmentPrereleaseAnchorCurrentMarker(t *testing.T) {
+	s := New(Options{BasePort: 0, Version: "v1.0.0", InstallRoot: t.TempDir()})
+	if err := s.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	u := s.updater
+	writeVersion(t, s.opts.InstallRoot, "v3.0.0-beta")
+	u.check = func() (string, error) { return "v2.0.0", nil }
+	u.preCheck = func() (string, error) { return "v3.0.0-beta", nil }
+	u.Check()
+
+	doc := body(t, get(t, s.URL()+"update"))
+	if !strings.Contains(doc, `Latest prerelease: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v3.0.0-beta" target="_blank" rel="noopener noreferrer">v3.0.0-beta</a> (current)`) {
+		t.Fatalf("prerelease row missing the anchored tag with the plain marker:\n%s", doc)
+	}
+}
+
+// The tag HTML-escapes inside the anchor — href and link text (#225).
+func TestUpdateFragmentEscapesTagInAnchor(t *testing.T) {
+	s := New(Options{BasePort: 0, Version: "v1.0.0", InstallRoot: t.TempDir()})
+	if err := s.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	u := s.updater
+	u.check = func() (string, error) { return `v2.0.0&<x>`, nil }
+	u.preCheck = noPre
+	u.Check()
+
+	doc := body(t, get(t, s.URL()+"update"))
+	// html/template escapes per context: the text HTML-escapes, the
+	// href URL-escapes (<x> → %3cx%3e).
+	if !strings.Contains(doc, `href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v2.0.0&amp;%3cx%3e"`) ||
+		!strings.Contains(doc, `rel="noopener noreferrer">v2.0.0&amp;&lt;x&gt;</a>`) {
+		t.Fatalf("tag not escaped in the anchor:\n%s", doc)
 	}
 }
 
