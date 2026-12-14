@@ -18,7 +18,7 @@
 #   ai-provider <workspace-root> --name <n> --endpoint <u> --token <t> [--replace]
 #   opencode-config <workspace-root> --id <i> --name <n> --endpoint <u>
 #   ai-provider-remove <workspace-root> --id <i>
-#   search-mode <workspace-root> --mode <none|websearch|searxng>
+#   search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off>
 #   migrate-opencode-config <workspace-root>
 #   pi-config <workspace-root>
 #
@@ -498,27 +498,37 @@ cmd_opencode_config() {
 }
 
 # search-mode: brings the workspace's opencode.json into the configured
-# search_mode shape (ADR 0026). searxng: adds mcp.servers["searxng-mcp"],
-# removes the built-in websearch seed (SearXNG is the only web search;
-# Context7 stays). websearch: removes the SearXNG MCP and re-seeds
-# {"provider": "random"} only when the key is absent (a user pin survives).
-# none: removes both. The mode value was validated by the caller; the
-# doc is written back only when its content changes; a missing
-# opencode.json is a no-op (init-workspace.sh seeds the basic template).
+# add-on search shape (ADR 0049) — additive per toggle, driven by the
+# two search toggles (the shaping does NOT read the retired
+# search_mode): --use_websearch on keeps/seeds {"provider": "random"}
+# only when the key is absent (a user pin survives), off removes it;
+# --use_searxng on keeps/seeds mcp.servers["searxng-mcp"] (other
+# servers and .mcp members stay), off removes only that entry; both off
+# strips both. Both values are required. The doc is written back only
+# when its content changes; a missing opencode.json is a no-op
+# (init-workspace.sh seeds the basic template). The Context7 entry
+# stays as it is today (its toggle shaping rides #230).
 cmd_search_mode() {
-  local workspace_path="" mode=""
+  local workspace_path="" websearch="" searxng=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --mode) [[ $# -ge 2 ]] || die "--mode requires a value" 2; mode="$2"; shift 2 ;;
+      --use_websearch) [[ $# -ge 2 ]] || die "--use_websearch requires a value" 2; websearch="$2"; shift 2 ;;
+      --use_searxng)   [[ $# -ge 2 ]] || die "--use_searxng requires a value" 2; searxng="$2"; shift 2 ;;
       -*) die "Unknown argument: $1" 2 ;;
       *) [[ -z "$workspace_path" ]] || die "Unexpected argument: $1" 2; workspace_path="$1"; shift ;;
     esac
   done
 
-  [[ -n "$workspace_path" ]] || die "Usage: $0 search-mode <workspace-root> --mode <none|websearch|searxng>" 2
-  case "$mode" in
-    none|websearch|searxng) ;;
-    *) die "Unknown --mode: ${mode} (use none|websearch|searxng)" 2 ;;
+  [[ -n "$workspace_path" ]] || die "Usage: $0 search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off>" 2
+  [[ -n "$websearch" ]] || die "Missing --use_websearch" 2
+  [[ -n "$searxng" ]] || die "Missing --use_searxng" 2
+  case "$websearch" in
+    on|off) ;;
+    *) die "Unknown --use_websearch value: ${websearch} (use on|off)" 2 ;;
+  esac
+  case "$searxng" in
+    on|off) ;;
+    *) die "Unknown --use_searxng value: ${searxng} (use on|off)" 2 ;;
   esac
   command -v jq >/dev/null 2>&1 || return 0
 
@@ -530,28 +540,34 @@ cmd_search_mode() {
   original=$(< "$config_file")
 
   local config
-  config=$(SEARCH_MODE="$mode" jq '
+  config=$(USE_WEBSEARCH="$websearch" USE_SEARXNG="$searxng" jq '
     def has_mcp: ((.mcp? // null) | type) == "object";
-    def strip_searxng: if has_mcp
-                       then .mcp.servers = ((.mcp.servers // {}) | del(."searxng-mcp"))
-                       else . end;
-    if $ENV.SEARCH_MODE == "searxng" then
-      (del(.websearch)
-       | .mcp = {servers: (((if has_mcp then (.mcp.servers // {}) else {} end)
-                + {"searxng-mcp": {type: "local", command: ["mcp-searxng"]}}))})
-    elif $ENV.SEARCH_MODE == "websearch" then
-      ((if (.websearch? // null) == null
-        then . + {"websearch": {"provider": "random"}}
-        else . end)
-       | strip_searxng)
+    # The websearch toggle: on keeps/seeds the seed (absent-key-only —
+    # a user pin survives), off strips it.
+    if $ENV.USE_WEBSEARCH == "on" then
+      (if (.websearch? // null) == null
+       then . + {"websearch": {"provider": "random"}}
+       else . end)
     else
-      (del(.websearch) | strip_searxng)
+      del(.websearch)
     end
-  ' "$config_file") || die "Applying search mode ${mode} to opencode.json failed"
+    # The SearXNG toggle: on keeps/seeds the MCP beside the others, off
+    # removes only its own entry (additive; the other toggle state is
+    # untouched).
+    | if $ENV.USE_SEARXNG == "on" then
+        .mcp = ((if has_mcp then .mcp else {} end)
+                | .servers = (((.servers // {}) +
+                    {"searxng-mcp": {type: "local", command: ["mcp-searxng"]}})))
+      elif has_mcp then
+        .mcp.servers = ((.mcp.servers // {}) | del(."searxng-mcp"))
+      else
+        .
+      end
+  ' "$config_file") || die "Applying the search toggles (websearch=${websearch}, searxng=${searxng}) to opencode.json failed"
 
   if [[ "$config" != "$original" ]]; then
     write_config_without_backup "$config_file" "$config" ||
-      die "Writing opencode.json failed; search mode ${mode} not applied"
+      die "Writing opencode.json failed; search toggles not applied"
   fi
 }
 
@@ -689,7 +705,7 @@ pi_ensure_symlink() {
 # array -> command string, environment -> env) and context7 (remote ->
 # URL entry) always; searxng-mcp exactly when opencode.json carries it
 # — search-mode seeds it there before this seeder runs at the same
-# call site, so the mirror tracks every search_mode change and the
+# call site, so the mirror tracks every search-toggle change and the
 # agents stay in lockstep. OpenCode's websearch built-in is an OpenCode
 # tool, not an MCP server — never seeded. Pi's project config (.pi/
 # under the working dir) is deliberately NOT seeded: project config
@@ -717,7 +733,7 @@ pi_ensure_symlink() {
 # Mirror ownership: managed entries (tracked in the ledgers
 # .pi_data/.managed-providers and .pi_data/.managed-mcp-servers) track
 # the OpenCode side — a provider removed from opencode.json disappears
-# from the mirror, a search_mode switch away from searxng removes the
+# from the mirror, a search-toggle switch away from searxng removes the
 # SearXNG entry (the mirror tracks the OpenCode side: search-mode drops
 # it from opencode.json, the seeder follows) — while entries the user
 # hand-added to models.json or
@@ -837,8 +853,8 @@ cmd_pi_config() {
   # The gate is the OpenCode side's applied state: searxng-mcp is
   # mirrored exactly when opencode.json carries it — search-mode writes
   # it there before this seeder runs at the same call site (start.sh),
-  # so the mirror tracks every search_mode change and the agents stay in
-  # lockstep. The managed set: the two always-on servers + searxng-mcp
+  # so the mirror tracks every search-toggle change and the agents stay
+  # in lockstep. The managed set: the two always-on servers + searxng-mcp
   # when present. Managed entries are refreshed every seed; stale
   # managed entries (the SearXNG MCP removed on the OpenCode side) are
   # removed; entries the user hand-added to mcp.json survive untouched.

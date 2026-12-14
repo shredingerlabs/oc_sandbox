@@ -19,9 +19,12 @@
 #   --use_proxy        starts the Squid egress-allowlist proxy and uses it
 #   --use_stt          starts the oc-stt pod member (local dictation,
 #                      whisper.cpp; never under --offline)
-#   --search_mode      web search: websearch (Exa/Parallel, default), none
-#                      or searxng (oc-searxng pod member + SearXNG MCP;
-#                      not combinable with --use_proxy, ADR 0026)
+#   --use_websearch    on|off — the built-in OpenCode websearch (Exa/
+#                      Parallel env + config seed; on by default)
+#   --use_searxng      on|off — the oc-searxng pod member + SearXNG MCP
+#                      (off by default; not combinable with --use_proxy,
+#                      ADR 0026). Absent flags mean the legacy defaults;
+#                      --search_mode (deprecated, #233) still parses.
 #   --offline          no network (local models only)
 #   --hil_mode         USB passthrough for oscilloscope (scope0) and MCU (ttyUSB*, ttyACM*, ttyAMA*)
 #   --cbm_ui           enables the CBM graph UI on port 9749
@@ -39,7 +42,7 @@
 #   scripts/start.sh ~/workspaces/customer-x                            # default (full network)
 #   scripts/start.sh ~/workspaces/customer-x --use_proxy                  # with the egress allowlist
 #   scripts/start.sh ~/workspaces/customer-x --offline                    # no network
-#   scripts/start.sh ~/workspaces/customer-x --search_mode searxng        # SearXNG web search
+#   scripts/start.sh ~/workspaces/customer-x --use_searxng on          # SearXNG web search
 #   scripts/start.sh ~/workspaces/customer-x --hil_mode                   # HIL tests
 #   scripts/start.sh ~/workspaces/customer-x --use_proxy --hil_mode       # combined
 #   scripts/start.sh ~/workspaces/customer-x --cbm_ui                     # with the CBM graph UI
@@ -67,7 +70,8 @@ if [[ "$WORKSPACE_ROOT" == "--help" || "$WORKSPACE_ROOT" == "-h" ]]; then
   echo "                      together are refused"
   echo "  --use_proxy        start and use the Squid egress-allowlist proxy"
   echo "  --use_stt          start the oc-stt pod member (local dictation)"
-  echo "  --search_mode <m>  web search: websearch (default), none, searxng"
+  echo "  --use_websearch <on|off>  the built-in OpenCode websearch (default on)"
+  echo "  --use_searxng <on|off>    the SearXNG member + MCP (default off)"
   echo "  --offline          no network (--network=none)"
   echo "  --hil_mode         USB passthrough for oscilloscope and MCU devices"
   echo "  --cbm_ui           enable the CBM graph UI on port 9749"
@@ -78,14 +82,15 @@ if [[ "$WORKSPACE_ROOT" == "--help" || "$WORKSPACE_ROOT" == "-h" ]]; then
   exit 0
 fi
 if [[ -z "$WORKSPACE_ROOT" ]]; then
-  echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--search_mode <none|websearch|searxng>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
+  echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
   echo "" >&2
   echo "  <workspace-root>        path to the workspace root (see init-workspace.sh)" >&2
   echo "  --toolchains <ids>    comma-separated toolchain ids (order-free; \"\" = base-only set)" >&2
   echo "  --edition <name>      alias: expands via the manifest bundle" >&2
   echo "  --use_proxy           start and use the Squid egress-allowlist proxy" >&2
   echo "  --use_stt             start the oc-stt pod member (local dictation)" >&2
-  echo "  --search_mode <m>     web search: websearch (default), none, searxng" >&2
+  echo "  --use_websearch <on|off>  the built-in OpenCode websearch (default on)" >&2
+  echo "  --use_searxng <on|off>    the SearXNG member + MCP (default off)" >&2
   echo "  --offline             no network (--network=none)" >&2
   echo "  --hil_mode            USB passthrough for oscilloscope + MCU devices" >&2
   echo "  --cbm_ui              enable the CBM graph UI on port 9749" >&2
@@ -97,6 +102,14 @@ shift
 
 USE_PROXY=false
 USE_STT=false
+# Search toggles (ADR 0049): the legacy defaults are websearch on /
+# searxng off — absent flags reproduce the pre-toggle behavior. The
+# retired --search_mode (deprecated; #233 removes it) maps onto the
+# toggles wherever the new flags are absent.
+USE_WEBSEARCH=true
+USE_SEARXNG=false
+USE_WEBSEARCH_GIVEN=0
+USE_SEARXNG_GIVEN=0
 SEARCH_MODE="websearch"
 OFFLINE=false
 HIL_MODE=false
@@ -126,6 +139,26 @@ while [[ $# -gt 0 ]]; do
       ;;
     --use_proxy)        USE_PROXY=true; shift ;;
     --use_stt)          USE_STT=true; shift ;;
+    --use_websearch)
+      [[ $# -ge 2 ]] || { echo "--use_websearch requires a value" >&2; exit 1; }
+      case "$2" in
+        on)  USE_WEBSEARCH=true ;;
+        off) USE_WEBSEARCH=false ;;
+        *)   echo "Error: --use_websearch expects on|off, got: $2" >&2; exit 1 ;;
+      esac
+      USE_WEBSEARCH_GIVEN=1
+      shift 2
+      ;;
+    --use_searxng)
+      [[ $# -ge 2 ]] || { echo "--use_searxng requires a value" >&2; exit 1; }
+      case "$2" in
+        on)  USE_SEARXNG=true ;;
+        off) USE_SEARXNG=false ;;
+        *)   echo "Error: --use_searxng expects on|off, got: $2" >&2; exit 1 ;;
+      esac
+      USE_SEARXNG_GIVEN=1
+      shift 2
+      ;;
     --search_mode)
       [[ $# -ge 2 ]] || { echo "--search_mode requires a value" >&2; exit 1; }
       SEARCH_MODE="$2"
@@ -144,7 +177,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       echo "Unknown flag: $1" >&2
-      echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--search_mode <none|websearch|searxng>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
+      echo "Usage: $0 <workspace-root> --toolchains <ids> | --edition <name> [--use_proxy] [--use_stt] [--use_websearch <on|off>] [--use_searxng <on|off>] [--offline] [--hil_mode] [--cbm_ui] [--start_opencode] [--start_web] [--detach]" >&2
       exit 1
       ;;
   esac
@@ -245,7 +278,10 @@ if ! podman image exists "$IMAGE" 2>/dev/null; then
 fi
 printf '==> Toolchain set: %s\n' "${TOOLCHAIN_IDS[*]:-"(base only)"}" >&2
 
-# --- Search mode validation --------------------------------------------------------
+# --- Search toggles (ADR 0049) ---------------------------------------------------
+# The retired --search_mode (deprecated; #233 removes it) maps onto the
+# effective toggles wherever the new flags are absent — websearch mode
+# and the defaults already agree, so only searxng/none contribute.
 case "$SEARCH_MODE" in
   websearch|none|searxng) ;;
   *)
@@ -254,20 +290,26 @@ case "$SEARCH_MODE" in
     exit 1
     ;;
 esac
-SEARCH_WEBSEARCH=false
-SEARCH_SEARXNG=false
-[[ "$SEARCH_MODE" != "websearch" ]] || SEARCH_WEBSEARCH=true
-[[ "$SEARCH_MODE" != "searxng" ]] || SEARCH_SEARXNG=true
+case "$SEARCH_MODE" in
+  searxng)
+    ((USE_WEBSEARCH_GIVEN)) || USE_WEBSEARCH=false
+    ((USE_SEARXNG_GIVEN)) || USE_SEARXNG=true
+    ;;
+  none)
+    ((USE_WEBSEARCH_GIVEN)) || USE_WEBSEARCH=false
+    ;;
+esac
 # Combination exclusions (ADR 0026) BEFORE any container access: the
-# proxy/oc-searxng must not be started just to abort afterwards.
-if $SEARCH_SEARXNG && $OFFLINE; then
-  echo "Error: --search_mode searxng requires network (incompatible with --offline)" >&2
+# proxy/oc-searxng must not be started just to abort afterwards. The
+# reads are the effective booleans — both-off + proxy is legal.
+if $USE_SEARXNG && $OFFLINE; then
+  echo "Error: --use_searxng on requires network (incompatible with --offline)" >&2
   exit 1
 fi
-if $SEARCH_SEARXNG && $USE_PROXY; then
-  echo "Error: --search_mode searxng is incompatible with --use_proxy (ADR 0026:" >&2
+if $USE_SEARXNG && $USE_PROXY; then
+  echo "Error: --use_searxng on is incompatible with --use_proxy (ADR 0026:" >&2
   echo "  the SearXNG MCP fetches arbitrary URLs; search and the egress allowlist" >&2
-  echo "  exclude each other). Start without --use_proxy or use --search_mode websearch." >&2
+  echo "  exclude each other). Start without --use_proxy or pass --use_searxng off." >&2
   exit 1
 fi
 # Dictation + offline is NOT an error (unlike searxng/cbm_ui above): an
@@ -392,10 +434,16 @@ fi
 if [[ -f "${CONFIG_DIR}/opencode.json" ]] && command -v jq >/dev/null 2>&1; then
   bash "${SCRIPT_DIR}/configure-workspace.sh" migrate-opencode-config "$WORKSPACE_ROOT" ||
     echo "Warning: opencode.json v2 migration failed — it retries on the next start or the first provider edit." >&2
-  # Apply search_mode to opencode.json: SearXNG MCP +/- the built-in
-  # websearch seed. Idempotent, writes only on change; failure does not
-  # block the start.
-  bash "${SCRIPT_DIR}/configure-workspace.sh" search-mode "$WORKSPACE_ROOT" --mode "$SEARCH_MODE" ||
+  # Apply the search toggles to opencode.json (ADR 0049): the built-in
+  # websearch seed and/or the SearXNG MCP — additive per toggle, driven
+  # by the effective booleans (not a derived mode). Idempotent, writes
+  # only on change; failure does not block the start.
+  shape_websearch=off
+  shape_searxng=off
+  if $USE_WEBSEARCH; then shape_websearch=on; fi
+  if $USE_SEARXNG; then shape_searxng=on; fi
+  bash "${SCRIPT_DIR}/configure-workspace.sh" search-mode "$WORKSPACE_ROOT" \
+    --use_websearch "$shape_websearch" --use_searxng "$shape_searxng" ||
     echo "Warning: applying search-mode to opencode.json failed — it retries on the next start." >&2
   # Pi config mirror (#219): seed .pi_data/models.json when the resolved
   # set contains pi-agent — the same condition that gates the agent-dir
@@ -522,11 +570,12 @@ if $OFFLINE; then
   PROXY_ENV=()
 fi
 
-# Search environment: websearch enables the built-in Exa/Parallel backends
-# (default; backward compat: a missing --search_mode reads as
-# websearch). searxng only sets SEARXNG_URL, none sets nothing.
+# Search environment: the websearch toggle enables the built-in
+# Exa/Parallel backends (legacy default on). searxng only sets
+# SEARXNG_URL. The infra follows the switches, not a derived mode —
+# both on is parallel search.
 WEBSEARCH_ENV=()
-if $SEARCH_WEBSEARCH; then
+if $USE_WEBSEARCH; then
   WEBSEARCH_ENV=(-e OPENCODE_ENABLE_EXA=1 -e OPENCODE_ENABLE_PARALLEL=1)
 fi
 SEARXNG_ENV=()
@@ -617,13 +666,13 @@ if $START_WEB && ! $DETACH; then
   START_WEB_ENV=true
 fi
 
-# --- SearXNG member (search_mode=searxng) ---------------------------------------
+# --- SearXNG member (--use_searxng on) ------------------------------------------
 # Per ADR 0029 SearXNG runs as a per-pod member in the network namespace
 # of the workspace pod (detached, oc-searxng image, settings.yml bind,
 # generated secret, no publishings, unique per-pod name; started during
 # pod creation below). The host-shared oc-searxng container (and its port
 # scan) is gone.
-if $SEARCH_SEARXNG; then
+if $USE_SEARXNG; then
   if [[ ! -f "${REPO_ROOT}/searxng/settings.yml" ]]; then
     echo "Error: ${REPO_ROOT}/searxng/settings.yml is missing (see install)." >&2
     exit 1
@@ -941,7 +990,7 @@ if ! $OFFLINE; then
   # members may not set --userns on podman 4.9 ("--userns and --pod
   # cannot be set together") so the workspace container inherits keep-id
   # from the pod.
-  if $SEARCH_SEARXNG; then
+  if $USE_SEARXNG; then
     echo "==> Starting the oc-searxng pod member (${SEARXNG_NAME}) ..."
     podman run -d \
       --pod "$POD_NAME" \

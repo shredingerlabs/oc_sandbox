@@ -44,9 +44,17 @@ set_provider() {
 
 # set_search_mode flips the OpenCode side through the real search-mode
 # subcommand (the pairing pi-config mirrors: search-mode seeds/removes
-# searxng-mcp in opencode.json, pi-config follows).
+# searxng-mcp in opencode.json, pi-config follows — the additive toggle
+# shaping, ADR 0049). searxng maps to searxng on/websearch off; none to
+# both off; websearch to websearch on/searxng off.
 set_search_mode() {
-  bash "$CONF_SCRIPT" search-mode "$1" --mode "$2"
+  local mode="$2"
+  local websearch="on" searxng="off"
+  case "$mode" in
+    searxng) websearch="off" searxng="on" ;;
+    none)    websearch="off" searxng="off" ;;
+  esac
+  bash "$CONF_SCRIPT" search-mode "$1" --use_websearch "$websearch" --use_searxng "$searxng"
 }
 
 # set_cred writes the provider's credential file (the ai-provider
@@ -228,7 +236,8 @@ jq -e '[.providers.bare.models[].id] == ["bare-1"]' "$root/.pi_data/models.json"
 # codebase-memory-mcp (OpenCode's local server converted per Pi's
 # OpenCode conversion table: command array -> command string, environment
 # -> env) and context7 (remote -> URL entry) are always seeded;
-# searxng-mcp exactly when the stored search_mode is searxng; OpenCode's
+# searxng-mcp exactly when the OpenCode side carries it (the SearXNG
+# toggle); OpenCode's
 # websearch built-in is an OpenCode tool, not an MCP server — never
 # seeded. Shapes verified against Pi 1.9.0's mcp.schema.json (npm pack
 # @earendil-works/pi-coding-agent@1.9.0, schemas/mcp.schema.json): top
@@ -258,27 +267,27 @@ jq -e '.mcpServers.context7 == {"url":"https://mcp.context7.com/mcp"}' "$mcp" >/
 [[ ! -e "$root/workspace/.pi" ]] || fail "the seeder must not create .pi/ in the workspace (project trust)"
 [[ ! -e "$root/.pi" ]] || fail "the seeder must not create .pi/ in the workspace root"
 
-# search_mode=searxng: the OpenCode side (the real search-mode seeder)
+# The SearXNG toggle on: the OpenCode side (the real search-mode seeder)
 # carries searxng-mcp; pi-config mirrors it with the same shape
 # (mcp-searxng).
 set_search_mode "$root" searxng
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","searxng-mcp"]' "$mcp" >/dev/null \
-  || fail "searxng mode must add searxng-mcp beside the always-on two"
+  || fail "searxng toggle on must add searxng-mcp beside the always-on two"
 jq -e '.mcpServers["searxng-mcp"] == {"command":"mcp-searxng"}' "$mcp" >/dev/null \
   || fail "searxng-mcp must be the local stdio entry {\"command\":\"mcp-searxng\"}"
 
-# A search_mode switch away from searxng removes the SearXNG entry (the
-# mirror tracks the OpenCode side); the always-on two stay. none and
-# websearch behave the same.
+# A search-toggle switch away from searxng removes the SearXNG entry
+# (the mirror tracks the OpenCode side); the always-on two stay. Both
+# off and websearch-on behave the same.
 set_search_mode "$root" none
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
-  || fail "switching search_mode away from searxng must remove searxng-mcp"
+  || fail "switching searxng off must remove searxng-mcp"
 set_search_mode "$root" websearch
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
-  || fail "websearch mode must not seed searxng-mcp (no Pi equivalent of the built-in)"
+  || fail "websearch toggle must not seed searxng-mcp (no Pi equivalent of the built-in)"
 
 # Ownership: a hand-added MCP server survives every re-seed; a
 # managed entry deleted by hand is re-seeded (the seeder owns it).

@@ -586,6 +586,143 @@ jq -e '.websearch | not' "$cfg" > /dev/null
 jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
 printf 'start search_mode tests passed\n'
 
+# --- search toggles (ADR 0049, #229) ----------------------------------------------
+# Absent flags = the legacy defaults: websearch on (Exa/Parallel env),
+# searxng off (no member, no SEARXNG_URL) — existing invocations behave
+# identically.
+printf '%s' '{}' > "$cfg"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (toggle defaults)\n' >&2
+  exit 1
+fi
+grep -q -- '-e OPENCODE_ENABLE_EXA=1' "$PODMAN_LOG"
+grep -q -- '-e OPENCODE_ENABLE_PARALLEL=1' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+! grep -q -- 'oc-searxng' "$PODMAN_LOG"
+jq -e '.websearch.provider == "random"' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
+
+# --use_websearch off: the Exa/Parallel env falls away and the websearch
+# seed is stripped; searxng stays off on its own — no SearXNG MCP either.
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch off --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (use_websearch off)\n' >&2
+  exit 1
+fi
+! grep -q -- 'OPENCODE_ENABLE_EXA' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+! grep -q -- 'oc-searxng' "$PODMAN_LOG"
+jq -e '.websearch | not' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
+
+# Parallel search (#229): both toggles on — the SearXNG member and env
+# ride their own switch while the Exa/Parallel env and the websearch
+# seed stay (both toolings side by side in one opencode.json).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch on --use_searxng on --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (both toggles on)\n' >&2
+  exit 1
+fi
+grep -q -- '-e OPENCODE_ENABLE_EXA=1' "$PODMAN_LOG"
+grep -q -- '-e OPENCODE_ENABLE_PARALLEL=1' "$PODMAN_LOG"
+grep -q -- 'SEARXNG_URL=http://127.0.0.1:8080' "$PODMAN_LOG"
+grep -q -- 'oc-searxng' "$PODMAN_LOG"
+jq -e '.websearch.provider == "random"' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"].command == ["mcp-searxng"]' "$cfg" > /dev/null
+
+# Additive stripping: searxng off removes ONLY the SearXNG MCP; the
+# websearch seed survives — including a user pin (OPENCODE_WEBSEARCH_
+# PROVIDER-shaped custom provider value survives the reseed).
+printf '%s' '{"websearch":{"provider":"exa"}}' > "$cfg"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch on --use_searxng off --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (searxng off, pin kept)\n' >&2
+  exit 1
+fi
+grep -q -- '-e OPENCODE_ENABLE_EXA=1' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+jq -e '.websearch.provider == "exa"' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
+
+# Both off strips both (the former none), and the pair with --use_proxy
+# stays legal (no search tooling does not fight the egress allowlist).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch off --use_searxng off --use_proxy --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (both off + proxy)\n' >&2
+  exit 1
+fi
+! grep -q -- 'OPENCODE_ENABLE_EXA' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+! grep -q -- 'oc-searxng' "$PODMAN_LOG"
+jq -e '.websearch | not' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
+
+# Toggle values are validated: anything but on|off refuses (and a value
+# is required at all).
+: > "$PODMAN_LOG"
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch maybe --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted --use_websearch maybe\n' >&2
+  exit 1
+fi
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_searxng maybe --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted --use_searxng maybe\n' >&2
+  exit 1
+fi
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted a valueless --use_websearch\n' >&2
+  exit 1
+fi
+[[ "$(wc -l < "$PODMAN_LOG")" -eq 0 ]] # refused before any container access
+
+# ADR 0026 rides the effective booleans: searxng on + proxy (hard exit,
+# honest reason) and searxng on + offline (hard exit) — both refusals
+# happen before any container access. websearch on + proxy is legal.
+: > "$PODMAN_LOG"
+proxy_refusal="$test_home/searxng-proxy-refusal"
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_searxng on --use_proxy --detach > "$proxy_refusal" 2>&1; then
+  printf 'start.sh accepted searxng + proxy\n' >&2
+  exit 1
+fi
+grep -q 'incompatible with --use_proxy' "$proxy_refusal" ||
+  { printf 'searxng + proxy refusal lost the honest reason\n'; cat "$proxy_refusal" >&2; exit 1; }
+# No run/build — only the set-image exists probe happened before the exit.
+[[ "$(wc -l < "$PODMAN_LOG")" -eq 1 ]]
+: > "$PODMAN_LOG"
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_searxng on --offline --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted searxng + offline\n' >&2
+  exit 1
+fi
+[[ "$(wc -l < "$PODMAN_LOG")" -eq 1 ]]
+# websearch on + proxy stays legal (the built-in is not the SearXNG MCP).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_websearch on --use_proxy --detach > /dev/null 2>&1; then
+  printf 'start.sh refused websearch + proxy\n' >&2
+  exit 1
+fi
+grep -q -- '-e OPENCODE_ENABLE_EXA=1' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+
+# The retired --search_mode keeps working until #233 (absent new flags
+# read its mapping): searxng mode starts the member WITHOUT the
+# Exa/Parallel env; none starts neither.
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --search_mode searxng --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (legacy --search_mode searxng)\n' >&2
+  exit 1
+fi
+grep -q -- 'SEARXNG_URL=http://127.0.0.1:8080' "$PODMAN_LOG"
+! grep -q -- 'OPENCODE_ENABLE_EXA' "$PODMAN_LOG"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --search_mode none --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (legacy --search_mode none)\n' >&2
+  exit 1
+fi
+! grep -q -- 'OPENCODE_ENABLE_EXA' "$PODMAN_LOG"
+! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
+! grep -q -- 'oc-searxng' "$PODMAN_LOG"
+printf 'start search toggle tests passed\n'
+
 # --- start.sh re-key: --toolchains / --edition alias (toolchain sets #200, spec §8)
 # Fixture tree: a full scripts + toolchains copy so the flag validation runs
 # against a real discovery without touching the repo.
