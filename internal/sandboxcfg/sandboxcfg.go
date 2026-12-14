@@ -41,6 +41,14 @@ func ValidSearchMode(v string) bool {
 // use_proxy // false, use_stt // false, search_mode // "websearch",
 // setup_* // false.
 //
+// The add-on booleans (ADR 0049) legacy-read lazily: an absent
+// use_websearch/use_searxng derives from the stored search_mode
+// (websearch → websearch on/searxng off; searxng → searxng on/websearch
+// off; none → both off) and an absent use_context7 reads ON; a stored
+// boolean always wins. The derivation is never rewritten — the first
+// settings save materializes all three keys (that write is the
+// migration).
+//
 // The toolchain selection follows the toolchain-sets migration read path
 // (spec §10): a stored toolchains key is the new world; an absent key is
 // legacy — the stored container_edition expands via the manifest bundle
@@ -78,6 +86,9 @@ type Config struct {
 	UseProxy            bool
 	UseStt              bool
 	SearchMode          string
+	UseWebsearch        bool
+	UseSearxng          bool
+	UseContext7         bool
 	SetupCloneComplete  bool
 	SetupCBMComplete    bool
 	SetupSkillsComplete bool
@@ -132,6 +143,12 @@ func Read(path, toolchainsRoot string) (Config, error) {
 		SetupComplete:       doc.GetBool("setup_complete", false),
 		Version:             doc.GetString("version", ""),
 	}
+	// The add-on booleans (ADR 0049): a stored boolean wins; an absent
+	// one derives lazily from the stored search_mode (never rewritten —
+	// the next settings save materializes all three keys).
+	c.UseWebsearch = storedOr(doc, "use_websearch", c.SearchMode == SearchWebsearch)
+	c.UseSearxng = storedOr(doc, "use_searxng", c.SearchMode == SearchSearxng)
+	c.UseContext7 = storedOr(doc, "use_context7", true)
 	if arr, ok := doc.GetArray("container_modes"); ok {
 		for _, m := range arr {
 			if s, ok := m.(string); ok {
@@ -141,6 +158,17 @@ func Read(path, toolchainsRoot string) (Config, error) {
 	}
 	c.Toolchains, c.ToolchainsStored, c.LegacyEdition, c.Resolved = readSelection(doc, toolchainsRoot)
 	return c, nil
+}
+
+// storedOr reads key as a stored boolean; an absent (or non-boolean)
+// key falls back to def — the legacy derivation input.
+func storedOr(doc *jsonfmt.Doc, key string, def bool) bool {
+	if v, ok := doc.Get(key); ok {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return def
 }
 
 // readSelection resolves the toolchain selection per §10: a stored
@@ -266,16 +294,19 @@ func PatchBool(home, path, field string, value bool) error {
 
 // Settings is the revisit-rewrite payload (change workspace settings /
 // failure-recovery retry path). The toolchain selection is always
-// materialized — the write drops a legacy container_edition (§10).
+// materialized — the write drops a legacy container_edition (§10) — and
+// the three add-on booleans ride beside use_stt (ADR 0049).
 type Settings struct {
-	Toolchains  []string
-	Modes       []string
-	StartOption string
-	VCS         string
-	AIProvider  string
-	UseProxy    bool
-	UseStt      bool
-	SearchMode  string
+	Toolchains   []string
+	Modes        []string
+	StartOption  string
+	VCS          string
+	AIProvider   string
+	UseProxy     bool
+	UseStt       bool
+	UseWebsearch bool
+	UseSearxng   bool
+	UseContext7  bool
 }
 
 // Rewrite applies the whole-settings change as ONE atomic write, preserving
@@ -316,8 +347,29 @@ func Rewrite(home, path string, s Settings) error {
 	doc.Set("ai_provider", s.AIProvider)
 	doc.Set("use_proxy", s.UseProxy)
 	doc.Set("use_stt", s.UseStt)
-	doc.Set("search_mode", s.SearchMode)
+	doc.Set("use_websearch", s.UseWebsearch)
+	doc.Set("use_searxng", s.UseSearxng)
+	doc.Set("use_context7", s.UseContext7)
+	// MIGRATION SHIM (ADR 0049; temporary — ticket #233 removes it):
+	// search_mode is retired, but every start-path consumer still reads
+	// it, so the save also writes a best-effort derived value to keep
+	// them green. Both search toggles on derives to searxng-only for now
+	// (parallel search arrives with the start-path ticket); otherwise
+	// the toggles map directly.
+	doc.Set("search_mode", deriveSearchMode(s.UseWebsearch, s.UseSearxng))
 	return config.AtomicWrite(home, path, jsonfmt.Marshal(doc))
+}
+
+// deriveSearchMode maps the add-on booleans onto the retired tri-state
+// for the shim write (see Rewrite — #233 removes both).
+func deriveSearchMode(websearch, searxng bool) string {
+	switch {
+	case searxng:
+		return SearchSearxng // both-on derives to searxng-only (no parallel yet)
+	case websearch:
+		return SearchWebsearch
+	}
+	return SearchNone
 }
 
 // idVals canonicalizes the selection (sorted — ADR 0042: canonical order

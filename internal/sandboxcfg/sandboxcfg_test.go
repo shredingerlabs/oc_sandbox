@@ -143,6 +143,94 @@ func TestReadFallbacksForAbsentFields(t *testing.T) {
 	}
 }
 
+// --- add-on booleans (ADR 0049) -----------------------------------------------
+
+// The legacy lazy read (ADR 0049): absent add-on booleans derive from the
+// stored search_mode — websearch → websearch on/searxng off; searxng →
+// searxng on/websearch off; none → both off; absent search_mode reads
+// websearch (today's behavior) — and absent use_context7 reads ON. A
+// stored boolean always wins over the derivation.
+func TestAddOnLegacyRead(t *testing.T) {
+	root := manifestFixture(t)
+	for _, tc := range []struct {
+		name      string
+		doc       string
+		websearch bool
+		searxng   bool
+		context7  bool
+	}{
+		{"absent search_mode", `{"container_edition": "web"}`, true, false, true},
+		{"search_mode websearch", `{"search_mode": "websearch"}`, true, false, true},
+		{"search_mode searxng", `{"search_mode": "searxng"}`, false, true, true},
+		{"search_mode none", `{"search_mode": "none"}`, false, false, true},
+		{"stored booleans win", `{"search_mode": "searxng", "use_websearch": true, "use_searxng": false}`, true, false, true},
+		{"stored context7 off", `{"search_mode": "websearch", "use_context7": false}`, true, false, false},
+	} {
+		cfgPath := filepath.Join(t.TempDir(), "c.json")
+		writeCfg(t, cfgPath, tc.doc)
+		c, err := Read(cfgPath, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.UseWebsearch != tc.websearch || c.UseSearxng != tc.searxng || c.UseContext7 != tc.context7 {
+			t.Errorf("%s: read websearch=%v searxng=%v context7=%v, want %v/%v/%v",
+				tc.name, c.UseWebsearch, c.UseSearxng, c.UseContext7, tc.websearch, tc.searxng, tc.context7)
+		}
+	}
+}
+
+// The settings save materializes all three add-on booleans (the
+// write-is-the-migration pattern); the retired search_mode key keeps the
+// file working via a best-effort derived value — both search toggles on
+// derives to searxng-only for now (parallel arrives with the start-path
+// ticket); the shim write is temporary (#233 removes it).
+func TestRewriteMaterializesAddOns(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		ws, sx, cx   bool
+		wantMode     string
+	}{
+		{"both off", false, false, true, "none"},
+		{"websearch only", true, false, true, "websearch"},
+		{"searxng only", false, true, false, "searxng"},
+		{"both on derives searxng", true, true, true, "searxng"},
+	} {
+		home, cfgPath := setupProject(t)
+		writeCfg(t, cfgPath, `{"search_mode": "websearch", "version": "2.0"}`)
+		if err := Rewrite(home, cfgPath, Settings{
+			Toolchains: []string{"go"}, Modes: nil, StartOption: "web",
+			VCS: "none", AIProvider: "none",
+			UseWebsearch: tc.ws, UseSearxng: tc.sx, UseContext7: tc.cx,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got := read(t, cfgPath)
+		for _, want := range []string{
+			`"use_websearch": ` + boolLit(tc.ws),
+			`"use_searxng": ` + boolLit(tc.sx),
+			`"use_context7": ` + boolLit(tc.cx),
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("%s: %q missing:\n%s", tc.name, want, got)
+			}
+		}
+		c, err := Read(cfgPath, manifestFixture(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.SearchMode != tc.wantMode {
+			t.Fatalf("%s: derived search_mode = %q, want %q", tc.name, c.SearchMode, tc.wantMode)
+		}
+	}
+}
+
+func boolLit(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
 func TestPatchStringAppendsNewKeyAtEndAndKeepsOrder(t *testing.T) {
 	home, cfgPath := setupProject(t)
 	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", SearchWebsearch); err != nil {
@@ -382,7 +470,6 @@ func TestRewriteKeepsPKMKindAndSeedUntouched(t *testing.T) {
 			VCS:         "none",
 			AIProvider:  "none",
 			UseProxy:    false,
-			SearchMode:  SearchWebsearch,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -584,7 +671,6 @@ func TestRewriteMaterializesToolchainsAndDropsEdition(t *testing.T) {
 		StartOption: "web",
 		VCS:         "none",
 		AIProvider:  "none",
-		SearchMode:  SearchWebsearch,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +704,6 @@ func TestRewriteKeepsMaterializedToolchains(t *testing.T) {
 		StartOption: "web",
 		VCS:         "none",
 		AIProvider:  "none",
-		SearchMode:  SearchWebsearch,
 	}); err != nil {
 		t.Fatal(err)
 	}
