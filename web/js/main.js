@@ -97,6 +97,13 @@
       var nav = btn.dataset.nav;
       currentNav = nav;
       setTitle(nav);
+      // A menu navigation is a screen change: bump the screen epoch so
+      // an in-flight loadScreen fetch (the slow discovery screens) can
+      // no longer swap its stale fragment over the new screen (the
+      // view jumped back to the long-loading page while the menu kept
+      // the selected entry). loadScreen re-bumps at its own entry —
+      // newest load wins.
+      screenSeq++;
       // currentScreen names the last loadScreen URL — the SSE re-render's
       // target. Every non-loadScreen navigation leaves it stale (the
       // displayed screen is NOT that URL), so clear it here; the branches
@@ -1161,6 +1168,11 @@
     // global settings screens (#159)
     "set-import": "import", "set-config": "config", "set-uninstall": "uninstall" };
   var currentScreen = null;
+  // The screen epoch: bumped on every menu navigation and every
+  // loadScreen call. An in-flight loadScreen fetch that resolves after
+  // a newer bump drops its swap instead of painting a stale fragment
+  // over the screen the user moved to.
+  var screenSeq = 0;
   var logLines = {};   // op id → array of streamed lines
   var lastLineId = 0;  // SSE id dedupe across reconnect replay
 
@@ -1503,6 +1515,7 @@
   });
 
   function loadScreen(name, spin) {
+    var seq = ++screenSeq; // this load is newest — a later bump drops its swap
     captureDrafts();
     if (spin) { // slow discovery screens answer the wait visibly
       currentScreen = name;
@@ -1518,6 +1531,13 @@
         return r.text();
       })
       .then(function (html) {
+        // A newer screen change (menu navigation, another loadScreen —
+        // the SSE re-render, the error recovery) superseded this fetch
+        // while it was in flight: drop the stale fragment, never paint
+        // it over the screen the user moved to (the view jumped back
+        // to the long-loading page while the menu kept the selected
+        // entry).
+        if (seq !== screenSeq) return;
         currentScreen = name;
         screenEl.innerHTML = html;
         restoreDrafts();
