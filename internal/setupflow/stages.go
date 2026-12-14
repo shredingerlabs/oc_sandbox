@@ -113,8 +113,9 @@ func (p *PipelineStager) containerName() (string, error) {
 
 // skillsPrompt is the exact interactive skills-setup prompt (ADR 0014):
 // the setup skill asks the user questions in a real terminal — no
-// non-interactive variant exists.
-const skillsPrompt = "run the skill /setup-matt-pocock-skills using the skill tool"
+// non-interactive variant exists. The @-mention targets the skill
+// directly even though its SKILL.md sets disable-model-invocation.
+const skillsPrompt = "@setup-matt-pocock-skills"
 
 func (p *PipelineStager) skillsArgv(container string, _ string) []string {
 	// v2 regular TUI supports --prompt (root flag), so no `mini` drop-in and

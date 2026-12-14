@@ -251,7 +251,7 @@ func TestSetupRetryRunsMachineAndAutoOpensSkills(t *testing.T) {
 	cmd := f.waitSpawn(t)
 	for _, want := range []string{
 		"podman exec -it --user dev opencode-sandbox-",
-		`opencode --prompt "run the skill /setup-matt-pocock-skills using the skill tool"`,
+		`opencode --prompt "@setup-matt-pocock-skills"`,
 		"; printf '%s' $? > ",
 	} {
 		if !strings.Contains(cmd, want) {
@@ -483,7 +483,7 @@ func TestSetupHeadlessShowsManualCommand(t *testing.T) {
 		`data-act="setup-copy"`,
 		`opencode --prompt`,
 		"printf",
-		"/setup-matt-pocock-skills using the skill tool",
+		"@setup-matt-pocock-skills",
 	} {
 		if !strings.Contains(card, want) {
 			t.Fatalf("headless slot missing %q, card:\n%s", want, card)
