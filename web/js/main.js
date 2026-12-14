@@ -184,6 +184,21 @@
     if (currentNav === "set-ws" && settingsURL) loadScreen(settingsURL);
   });
 
+  // The settings screen's own htmx forms (save, VCS credentials,
+  // provider actions, remove-from-list) swap the fragment in place —
+  // re-seed settingsURL/currentScreen from the swapped section, or the
+  // next SSE workspace event re-loads the stale URL (a removed
+  // workspace's settings URL answers 404). data-ws names the section's
+  // workspace; the empty state carries none (→ the menu alias).
+  document.body.addEventListener("htmx:afterSwap", function () {
+    if (currentNav !== "set-ws") return;
+    var sec = screenEl.querySelector('[data-screen="ws-settings"]');
+    if (!sec) return;
+    var name = sec.getAttribute("data-ws");
+    settingsURL = name ? "workspaces/" + encodeURIComponent(name) + "/settings" : "workspace-settings";
+    currentScreen = settingsURL;
+  });
+
   // hostlessKind: the VCS Host field only applies to own GitLab — plus
   // the grandfathered "other" kind of pre-ADR-0038 workspaces.
   function hostlessKind(kind) {
@@ -1495,7 +1510,13 @@
         '<div class="loading"><span class="spinner" aria-hidden="true"></span>Loading…</div>';
     }
     fetch(base + name, { referrerPolicy: "no-referrer" })
-      .then(function (r) { return r.text(); })
+      .then(function (r) {
+        // Never swap an error body in — a stale screen URL (the removed
+        // workspace's settings) lands here via the SSE re-render and
+        // would paint the stock "404 page not found" over the screen.
+        if (!r.ok) throw new Error("http " + r.status);
+        return r.text();
+      })
       .then(function (html) {
         currentScreen = name;
         screenEl.innerHTML = html;
@@ -1508,7 +1529,17 @@
         // natively (full reload → back to the Open screen, §9).
         if (window.htmx) htmx.process(screenEl);
       })
-      .catch(function () { /* server may be gone; SSE shutdown covers it */ });
+      .catch(function () {
+        // The registry name is the settings URL's identity — a removed
+        // workspace's URL refuses with 404. Recover to the menu alias
+        // (the MRU workspace jumps in preselected), never a dead end;
+        // every other screen keeps its content (SSE shutdown covers a
+        // dead server).
+        if (currentNav === "set-ws" && name === settingsURL && name !== "workspace-settings") {
+          settingsURL = "workspace-settings";
+          loadScreen("workspace-settings");
+        }
+      });
   }
 
   // restoreLog re-fills the current log pane from streamed memory.

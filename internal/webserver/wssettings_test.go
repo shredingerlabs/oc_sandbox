@@ -1537,6 +1537,30 @@ func TestWsRemoveFromList(t *testing.T) {
 	close(release)
 }
 
+// Removing one of several workspaces never dead-ends: the next
+// workspace (MRU order) renders preselected — selector dropdown and
+// note intact — instead of the bare empty fragment.
+func TestWsRemoveFromListNextWorkspace(t *testing.T) {
+	fx := newCreateFixture(t, nil)
+	seedWorkspace(t, fx.home, "alpha", "swdev", nil)
+	seedWorkspace(t, fx.home, "beta", "web", nil)
+
+	resp := postForm(t, fx.s.URL()+"workspaces/alpha/remove-from-list", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	doc := body(t, resp)
+	if !strings.Contains(doc, "removed.") {
+		t.Fatalf("removal note must render:\n%s", doc)
+	}
+	if !strings.Contains(doc, `data-ws="beta"`) {
+		t.Fatalf("next workspace must render preselected:\n%s", doc)
+	}
+	if !strings.Contains(doc, `<option value="beta" selected>`) {
+		t.Fatalf("selector dropdown must preselect the next workspace:\n%s", doc)
+	}
+}
+
 // The VCS Tracking row's Host field behaves like the catalog's Add
 // tracker: visible (and prefilled from the stored credential file, TUI
 // pane parity) for own GitLab / others, hidden for github / gitlab and

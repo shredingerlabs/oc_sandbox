@@ -453,6 +453,9 @@ body { background:var(--bg); color:var(--ink);
 .form-error { background:var(--surface2); border:1px solid var(--danger);
   color:var(--danger); border-radius:8px; padding:8px 12px; font-weight:700;
   font-size:13px; margin:0 0 12px; }
+.form-note { background:var(--surface2); border:1px solid var(--ok);
+  color:var(--ink); border-radius:8px; padding:8px 12px; font-weight:700;
+  font-size:13px; margin:0 0 12px; }
 .catalog .empty { color:var(--ink2); font-size:13px;
   border:1.5px dashed var(--hairline);
   border-radius:13px; padding:16px; }

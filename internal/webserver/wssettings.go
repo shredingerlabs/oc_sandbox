@@ -101,6 +101,7 @@ type wsSettingsView struct {
 	Name  string
 	Mode  string
 	Error string
+	Note  string // success-class notice (e.g. the removal's "Workspace removed")
 
 	Hue        string // Signal hue of the selector avatar ("" — the neutral accent)
 	Letter     string // first letter of the workspace name (selector avatar)
@@ -181,6 +182,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
     <span class="chip{{if .Running}} on{{end}}" data-chip="state">{{if .Running}}running{{else}}stopped{{end}}</span>
   </div>
   {{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
+  {{if .Note}}<p class="form-note" role="status">{{.Note}}</p>{{end}}
 
   <div class="panel" data-panel="selector">
     <div class="selrow">
@@ -931,7 +933,18 @@ func (s *Server) handleWsRemoveFromList(w http.ResponseWriter, r *http.Request) 
 	}
 	s.hub.PublishWorkspace()
 	markDraftSaved(w)
-	s.renderWsSettingsEmpty(w)
+	// Never a dead end: the next workspace (MRU order) jumps in
+	// preselected — selector dropdown and rows intact — with the removal
+	// note; an empty registry renders the explicit empty state. The
+	// client re-seeds its settingsURL from the swapped section's
+	// data-ws, so the following SSE workspace event re-renders this
+	// screen, not the removed one's 404.
+	entries, _ := s.regView().AllOrdered()
+	if len(entries) == 0 {
+		s.renderWsSettingsEmpty(w)
+		return
+	}
+	s.renderWsSettingsScreen(w, entries[0].Name, "", nil, "Workspace \""+name+"\" removed.")
 }
 
 // handleWsSettingsMenu serves GET /workspace-settings — the menu entry:
@@ -957,7 +970,7 @@ func (s *Server) renderWsSettingsEmpty(w http.ResponseWriter) {
 // renderWsSettingsScreen assembles and renders the fragment for one
 // workspace; unknown names render nothing and return false (the caller
 // refuses with 404 — the registry name is the URL identity, §9).
-func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg string, confirm *provConfirmView) bool {
+func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg string, confirm *provConfirmView, note ...string) bool {
 	ws, err := s.lookupWorkspace(name)
 	if err != nil {
 		return false
@@ -974,6 +987,9 @@ func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg stri
 		TrackerKinds: catalogs.TrackerKinds,
 		UseWebsearch: true, // absent-legacy read: websearch on (§6)
 		UseContext7:  true, // absent use_context7 reads ON (ADR 0049)
+	}
+	if len(note) > 0 {
+		v.Note = note[0]
 	}
 	if cfgErr == nil {
 		// The legacy edition name feeds the image check and the unresolved
