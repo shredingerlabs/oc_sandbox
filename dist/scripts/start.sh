@@ -110,9 +110,6 @@ USE_STT=false
 USE_WEBSEARCH=true
 USE_SEARXNG=false
 USE_CONTEXT7=true
-USE_WEBSEARCH_GIVEN=0
-USE_SEARXNG_GIVEN=0
-USE_CONTEXT7_GIVEN=0
 OFFLINE=false
 HIL_MODE=false
 CBM_UI=false
@@ -148,7 +145,6 @@ while [[ $# -gt 0 ]]; do
         off) USE_WEBSEARCH=false ;;
         *)   echo "Error: --use_websearch expects on|off, got: $2" >&2; exit 1 ;;
       esac
-      USE_WEBSEARCH_GIVEN=1
       shift 2
       ;;
     --use_searxng)
@@ -158,7 +154,6 @@ while [[ $# -gt 0 ]]; do
         off) USE_SEARXNG=false ;;
         *)   echo "Error: --use_searxng expects on|off, got: $2" >&2; exit 1 ;;
       esac
-      USE_SEARXNG_GIVEN=1
       shift 2
       ;;
     --use_context7)
@@ -168,7 +163,6 @@ while [[ $# -gt 0 ]]; do
         off) USE_CONTEXT7=false ;;
         *)   echo "Error: --use_context7 expects on|off, got: $2" >&2; exit 1 ;;
       esac
-      USE_CONTEXT7_GIVEN=1
       shift 2
       ;;
     --offline)          OFFLINE=true;   shift ;;
