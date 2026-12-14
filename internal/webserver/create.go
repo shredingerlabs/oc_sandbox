@@ -99,7 +99,7 @@ var wizardTemplate = template.Must(template.New("wizard").
     <div class="row" data-row="bundle" {{if eq .Agent "pkm"}}data-pkm-pin{{end}}>
       <span class="label">Toolchain set</span>
       <span class="edotsel" data-role="wizard-bundle">
-  	{{range .Bundles}}<button type="button" class="edopt" data-bundle="{{.Name}}" data-members="{{.Members}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if not .Valid}} disabled title="{{.Reason}}"{{end}}><i style="--ed:var(--accent)"></i>{{.Name}}</button>{{end}}
+          {{range .Bundles}}<button type="button" class="edopt" data-bundle="{{.Name}}" data-members="{{.Members}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if not .Valid}} disabled title="{{.Reason}}"{{end}}><i style="--ed:var(--accent)"></i>{{.Name}}</button>{{end}}
         <button type="button" class="edopt" data-bundle="custom" data-members="" aria-pressed="{{if .Custom}}true{{else}}false{{end}}" disabled>Custom</button>
       </span>
       <div class="sub">A bundle preselects the units below (Advanced); a custom unit list reads Custom.</div>
