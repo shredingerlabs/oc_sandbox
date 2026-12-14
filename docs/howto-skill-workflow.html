@@ -181,9 +181,6 @@ unvorhersehbaren Verhalten.</p>
   <li><strong>Eine Session pro Anliegen</strong></li>
   <li>Ergebnisse, wichtige <strong>Infos</strong>, usw. <strong>extern speichern und
       verfügbar machen</strong> (GitHub/GitLab issues oder .md files sind gut geeignet)</li>
-  <li><strong>Compaction besser vermeiden</strong> Rangfolge bei
-      voll werdendem Kontext: weiterarbeiten, solange SmartZone übrig → per
-      <code>@handoff</code> Zusammenfassung an weitere Session übergeben (Auch sinnvoll mit @teach wenn etwas unklar ist) </li>
   <li>Englische Prompts funktionieren meist besser </li>
   <li><strong>Große Prompts</strong> kann man in .md Files <strong>auslagern</strong>, sauber
       strukturieren und im Prompt darauf referenzieren</li>
@@ -224,10 +221,12 @@ unvorhersehbaren Verhalten.</p>
     <td>Wenig Unklarheit bei kleinerer oder gut definierter Projektidee oder
         kleineren Änderungen — <strong>Klärung</strong> passt in <strong>eine Session</strong>
         (&lt; 100–150k Token)</td>
-    <td><code>@grill-with-docs</code> auf Konzept anwenden → <code>@to-spec</code> am Ende
-        der Session anwenden → <code>@to-tickets</code> auf Spec anwenden (gleiche Session) →
-        <code>@implement</code> auf jedes Ticket anwenden, oder<br>
-        <code>@implement-spec</code> auf Spec (bearbeitet alle Tickets mit Subagents)</td>
+    <td><code>@grill-with-docs</code> auf Konzept anwenden → <code>@to-spec</code>
+        (gleiche Session, kein Kompaktieren) → <code>@to-tickets</code> auf Spec
+        (gleiche Session, kein Kompaktieren) → <code>/compact</code> oder neue
+        Session (compact bevorzugt) →<br>
+        <code>@implement-spec</code> auf Spec (bearbeitet alle Tickets mit Subagents), oder<br>
+        <code>@implement</code> auf jedes <code>ready-for-agent</code> Ticket (eine Session pro Ticket)</td>
   </tr>
   <tr>
     <td>Klar definierte, kleine Änderungen — <strong>Klärung und Umsetzung</strong>
@@ -444,11 +443,13 @@ grill-with-docs-Flow nach <code>@to-tickets</code>. Am Ende läuft
   <li>Am Ende der Session (wenn Ergebnis mehr als eine Implementierungs-Session benötigt):
       <pre><code>@to-spec
 </code></pre>
-      dann in gleicher Session:
+      dann in gleicher Session (kein Kompaktieren):
       <pre><code>@to-tickets
 </code></pre>
-      (Nummer des Tickets anpassen)<br>
-      dann Umsetzen eines <code>ready-for-agent</code> Tickets zur Implementierung:
+      dann <code>/compact</code> oder neue Session (compact bevorzugt), danach:
+      <pre><code>@implement-spec gh issue #42.
+</code></pre>
+      oder pro Ticket in einer Session je Ticket:
       <pre><code>@implement gh issue #3.
 </code></pre>
       (siehe Hinweis oben: Ticket schließt du selbst, <code>@code-review</code> lädt automatisch nach)</li>
