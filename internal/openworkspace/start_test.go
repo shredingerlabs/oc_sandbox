@@ -44,7 +44,7 @@ func TestStartArgsEmitsBothSearchToggles(t *testing.T) {
 // --toolchains — order-free input, one canonical vector (spec §8, WP-2).
 func TestStartArgsEmitsSortedToolchains(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, ToolchainsStored: true,
-		Toolchains: []string{"go", "cpp", "playwright"},
+		Toolchains:   []string{"go", "cpp", "playwright"},
 		UseWebsearch: true, UseContext7: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "web")
 	want := []string{
