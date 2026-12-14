@@ -88,6 +88,28 @@ func TestFrontendWizardToolchainWiring(t *testing.T) {
 	}
 }
 
+// The SSE update-card re-render builds the same release anchors the
+// server fragment does (#225): the tag HTML-escaped before the anchor
+// markup, only the tag linked — the "unknown" fallback and the
+// "(current)" marker stay plain, the banner untouched.
+func TestFrontendUpdateReleaseLinkWiring(t *testing.T) {
+	s := startTestServer(t)
+	js := body(t, get(t, s.URL()+"js/main.js"))
+	for _, want := range []string{
+		`https://github.com/shredingerlabs/oc_sandbox/releases/tag/`, // the release base
+		`escapeHtml`,      // the tag escapes before the markup build
+		`target="_blank"`, // a new tab — the session never navigates away
+		`rel="noopener noreferrer"`,
+		`tagAnchor`,    // one builder shared by all three rows
+		`"unknown"`,    // the fallback stays plain text
+		`" (current)"`, // the marker stays outside the anchor
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("main.js missing %q (release links)", want)
+		}
+	}
+}
+
 // The card grid stylesheet carries the Signal card language (#153, §5).
 func TestFrontendCardStyles(t *testing.T) {
 	s := startTestServer(t)

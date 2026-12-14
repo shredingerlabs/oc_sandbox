@@ -227,7 +227,10 @@ edits are preserved (unless you explicitly decline). `toolchains/custom/` +
 (pins arrive via these rewrites). Your legacy `Dockerfile.custom` is never
 touched. The script never uses `sudo` automatically. **Restart `oc-sandbox`
 after an update** — between install and restart the old binary may refuse
-against the new toolchains world.
+against the new toolchains world. In the WebUI, all three version tags on the
+Update card — installed, latest, latest prerelease — link to their GitHub
+release page (`releases/tag/<tag>`, new tab), so the changelog is one click
+away; the link is blind and a since-deleted release simply 404s there.
 
 **Prerelease channel:** when the latest GitHub prerelease (a release cut with
 the `--pre-release` flag — e.g. an rc) is strictly newer than the latest

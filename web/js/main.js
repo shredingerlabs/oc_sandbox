@@ -1676,6 +1676,19 @@
   //     the pane under the card; there is no in-WebUI restart.
   var bannerEl = document.querySelector('[data-role="update-banner"]');
   var updateOp = null; // the running/last update op — the log pane's filter
+  // #225: the version tags anchor to their GitHub release page — the
+  // tag appended exactly as stored (no normalization), the link blind.
+  // The SSE path builds markup, so the tag escapes first (no server
+  // auto-escape here); only the tag links — markers stay outside.
+  var RELEASE_BASE = "https://github.com/shredingerlabs/oc_sandbox/releases/tag/";
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function tagAnchor(tag) {
+    return '<a href="' + RELEASE_BASE + escapeHtml(tag) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(tag) + "</a>";
+  }
   // ADR-0046 channel helpers — the Go side's grammar mirrored for the
   // SSE render: a prerelease tag carries a "-" suffix after its numeric
   // base; "preNewer" orders two tags' segments (the exit-hatch verdict
@@ -1737,14 +1750,17 @@
     var rowNote = card.querySelector('[data-role="update-note"]');
     var runBtn = card.querySelector('[data-role="update-run"]');
     var preBtn = card.querySelector('[data-role="update-run-prerelease"]');
-    if (st.installed && rowInstalled) rowInstalled.textContent = "Installed version: " + st.installed;
-    if (st.latest && rowLatest && st.phase !== "installing") rowLatest.textContent = "Latest version: " + st.latest;
+    if (st.installed && rowInstalled) {
+      if (st.installed === "unknown") rowInstalled.textContent = "Installed version: " + st.installed; // #225: the fallback links to nothing
+      else rowInstalled.innerHTML = "Installed version: " + tagAnchor(st.installed);
+    }
+    if (st.latest && rowLatest && st.phase !== "installing") rowLatest.innerHTML = "Latest version: " + tagAnchor(st.latest);
     // ADR-0046: the prerelease tag rides the event only while the row
     // renders; the row marks current when installed is exactly it, and
     // the prerelease build note stays lit on any prerelease install.
     if (rowPre) {
       rowPre.hidden = !st.pre;
-      if (st.pre) rowPre.textContent = "Latest prerelease: " + st.pre + (st.installed === st.pre ? " (current)" : "");
+      if (st.pre) rowPre.innerHTML = "Latest prerelease: " + tagAnchor(st.pre) + (st.installed === st.pre ? " (current)" : "");
     }
     if (rowPreNote) rowPreNote.hidden = !preSuffix(st.installed);
     if (preBtn) {

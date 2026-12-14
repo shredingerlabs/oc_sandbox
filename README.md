@@ -248,7 +248,10 @@ expected: between install and restart the old binary refuses against the new
 toolchains world. The update never builds anything; its
 completion runs an image GC pass that reclaims the toolchain images nothing
 derives from the current recipes anymore (containers keep theirs pinned), and
-the log pane carries the "reclaimed ~X GB" summary line.
+the log pane carries the "reclaimed ~X GB" summary line. All three version
+tags on the card — installed, latest, latest prerelease — link to their
+GitHub release page (`releases/tag/<tag>`, new tab), so the changelog is one
+click away; the link is blind and a since-deleted release simply 404s there.
 
 ![Update card with prerelease available](docs/screenshots/settings-update.png)
 

@@ -105,7 +105,7 @@ func checkWebUIUpdate(home, root string) Item {
 	// with no verdict and no latest tag.
 	resp, body := get(s.URL() + "update")
 	if resp == nil || resp.StatusCode != http.StatusOK ||
-		!strings.Contains(body, "Installed version: 1.0.0") || !strings.Contains(body, "Latest version: checking…") {
+		!strings.Contains(body, `Installed version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/1.0.0" target="_blank" rel="noopener noreferrer">1.0.0</a>`) || !strings.Contains(body, "Latest version: checking…") {
 		p.reasonf("pre-check card: want 200 with installed 1.0.0 + checking row, got %v %s", respStatusCT(resp), body)
 	}
 
@@ -166,7 +166,7 @@ func checkWebUIUpdate(home, root string) Item {
 	}
 	resp, body = get(s.URL() + "update")
 	if resp == nil || resp.StatusCode != http.StatusOK ||
-		!strings.Contains(body, "Installed version: 2.0.0") ||
+		!strings.Contains(body, `Installed version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/2.0.0" target="_blank" rel="noopener noreferrer">2.0.0</a>`) ||
 		!strings.Contains(body, `data-role="update-note">Update installed — restart oc-sandbox to apply.`) {
 		p.reasonf("applied card: want the restart note + re-read installed row, got %v %s", respStatusCT(resp), body)
 	}
@@ -191,7 +191,7 @@ func checkWebUIUpdate(home, root string) Item {
 	runErr = nil
 	pre, preErr = "v3.0.0-beta", nil
 	if r, cbody := post(s.URL() + "update/check"); r == nil || r.StatusCode != http.StatusOK ||
-		!strings.Contains(cbody, "Latest prerelease: v3.0.0-beta") ||
+		!strings.Contains(cbody, `Latest prerelease: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v3.0.0-beta" target="_blank" rel="noopener noreferrer">v3.0.0-beta</a>`) ||
 		!strings.Contains(cbody, `data-confirm-title="Update to prerelease?"`) ||
 		!strings.Contains(cbody, `data-confirm-danger`) ||
 		!strings.Contains(cbody, "prereleases may be unstable") {
@@ -208,9 +208,9 @@ func checkWebUIUpdate(home, root string) Item {
 	// The installed prerelease keeps its build note; the row marks
 	// current; the regular Update (latest v2.0.0, below the prerelease)
 	// offers the honest downgrade.
-	if _, body := get(s.URL() + "update"); !strings.Contains(body, "Installed version: v3.0.0-beta") ||
+	if _, body := get(s.URL() + "update"); !strings.Contains(body, `Installed version: <a href="https://github.com/shredingerlabs/oc_sandbox/releases/tag/v3.0.0-beta" target="_blank" rel="noopener noreferrer">v3.0.0-beta</a>`) ||
 		!strings.Contains(body, "Prerelease build — the regular Update returns to the latest stable release.") ||
-		!strings.Contains(body, "Latest prerelease: v3.0.0-beta (current)") {
+		!strings.Contains(body, `>v3.0.0-beta</a> (current)`) {
 		p.reasonf("prerelease card: want the re-read tag + build note + current marker, got %s", body)
 	}
 	if r, cbody := post(s.URL() + "update/check"); r == nil || r.StatusCode != http.StatusOK ||
