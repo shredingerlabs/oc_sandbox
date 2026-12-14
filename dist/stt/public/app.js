@@ -4,8 +4,8 @@
 // external assets, everything stays in memory (nothing persisted —
 // spec story 10).
 //
-// Structure: the pure functions (pickCodec, downmixChannels,
-// encodeWavPcm16) are exported at module top level so node:test can
+// Structure: the pure functions (pickCodec, downmixChannels, encodeWavPcm16,
+// joinTranscript) are exported at module top level so node:test can
 // import this file (tests/dictation/sidecar.test.mjs); all DOM access
 // happens inside init(), which only runs in a browser.
 
@@ -164,6 +164,21 @@ async function transcribe(chunks, mimeType) {
   return result.text ?? ""
 }
 
+/**
+ * Pure: join a transcribed segment onto the existing transcript
+ * (segmented dictation — ADR-0036 amendment). Trims both sides; an empty
+ * base returns just the segment.
+ * @param {string | undefined} base
+ * @param {string | undefined} segment
+ * @returns {string}
+ */
+export function joinTranscript(base, segment) {
+  const b = String(base ?? "").trimEnd()
+  const s = String(segment ?? "").trim()
+  if (!s) return b
+  return b ? `${b} ${s}` : s
+}
+
 async function toggleRecording(state) {
   if (state.recorder && state.recorder.state === "recording") {
     state.recorder.stop()
@@ -194,8 +209,12 @@ async function toggleRecording(state) {
       try {
         const text = await transcribe(state.chunks, codec)
         const transcript = $("transcript")
-        if (transcript) transcript.value = text
-        if (status) status.textContent = "Done — copy the transcript below."
+        if (transcript) transcript.value = joinTranscript(transcript.value, text)
+        if (status) {
+          status.textContent = text.trim()
+            ? "Appended — press Record to add more, or copy when done."
+            : "No speech recognized — nothing appended."
+        }
       } catch (err) {
         showError(`Transcription failed: ${err.message}`)
       } finally {
@@ -208,7 +227,7 @@ async function toggleRecording(state) {
     const errEl = $("error")
     if (errEl) errEl.hidden = true
     const status = $("status")
-    if (status) status.textContent = "Recording … (press again to stop)"
+    if (status) status.textContent = "Recording … (press again to stop and append)"
     // Runaway-recording cap (ADR 0036, D4): auto-stop after 5 minutes.
     state.capTimer = setTimeout(() => {
       if (recorder.state === "recording") recorder.stop()

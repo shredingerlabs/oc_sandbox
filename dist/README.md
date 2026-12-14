@@ -344,8 +344,9 @@ are reused via `podman exec` instead of being restarted.
 Dictation (optional, per workspace, off by default): a dictation-enabled
 workspace runs its own `oc-stt` pod member — a local whisper.cpp server with
 the model baked into the image; audio never leaves the machine. In the
-OpenCode TUI `ctrl+alt+s` records and opens an editable review dialog
-(nothing is sent without an explicit confirm); for web sessions the member
+OpenCode TUI `ctrl+alt+s` records and opens an editable review dialog; every
+stop appends the segment's transcript to the dialog (segmented dictation —
+nothing is sent without an explicit confirm); for web sessions the member
 serves a small sidecar page on its published loopback port (default
 `http://127.0.0.1:8091`).
 

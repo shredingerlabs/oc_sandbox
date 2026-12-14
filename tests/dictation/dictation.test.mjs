@@ -6,7 +6,10 @@
 // behavior the ticket's JS-seam criterion lists: the toggle state machine,
 // the ~5-min cap, the first-attempt health check + error mapping, and the
 // delivery flow (review dialog → prompt send, esc/empty/failure/terminal
-// fallback, home-route session bootstrap, audio cleanup).
+// fallback, home-route session bootstrap, audio cleanup), plus the
+// segmented-dictation model (ADR-0036 amendment): every stop appends to
+// the live dialog, dialog-open presses start the next segment, esc
+// discards everything, submit is refused while recording.
 //
 // Run: node --test tests/dictation/
 
@@ -120,19 +123,32 @@ function makePorts(overrides = {}) {
     clipboards: [],
     dialogOpens: [],
     dialogCloses: [],
+    dialogToggles: [],
     phases: [],
+  }
+  // A host-faithful fake dialog: open() installs the spec's text as the
+  // (editable) live content and returns a getText handle; close() fires the
+  // current spec's onClosed exactly like the host's close event.
+  const dialogState = { content: "" }
+  let currentSpec = null
+  const fakeDialog = {
+    open(spec) {
+      calls.dialogOpens.push(spec)
+      currentSpec = spec
+      dialogState.content = spec.text
+      return { getText: () => dialogState.content }
+    },
+    close() {
+      calls.dialogCloses.push(true)
+      const spec = currentSpec
+      currentSpec = null
+      spec?.onClosed?.()
+    },
   }
   const port = {
     record: { start: () => fakeHandle() },
     transcribe: async () => ({ text: "hello from the microphone" }),
-    dialog: {
-      open(spec) {
-        calls.dialogOpens.push(spec)
-      },
-      close() {
-        calls.dialogCloses.push(true)
-      },
-    },
+    dialog: fakeDialog,
     promptSend: async ({ sessionID, text }) => ({ sessionID, text }),
     sessionCreate: async () => ({ id: "created-session" }),
     navigate: (dest) => calls.navigates.push(dest),
@@ -142,6 +158,7 @@ function makePorts(overrides = {}) {
     sttUrl: () => "http://127.0.0.1:8090",
     timers: fakeTimers(),
     onPhase: (p) => calls.phases.push(p),
+    onDialog: (open) => calls.dialogToggles.push(open),
     ...overrides,
   }
   // Count every record start (even a throwing one) on the shared record.
@@ -164,7 +181,7 @@ function makePorts(overrides = {}) {
   wrapAsync(port, "promptSend", "promptSends")
   wrapAsync(port, "sessionCreate", "sessionCreates")
   wrapAsync(port, "clipboard", "clipboards")
-  return { calls, port }
+  return { calls, port, dialogState }
 }
 
 const lastToast = (calls) => calls.toasts[calls.toasts.length - 1]
@@ -704,4 +721,218 @@ test("dispose kills an active recording and discards its artifact", async () => 
 
   await controller.toggle() // after dispose: no-op
   assert.equal(calls.recordStarts.length, 1)
+})
+
+// --- segmented dictation (ADR-0036 amendment) ---------------------------------------
+
+/** Two record handles + a scripted transcript per segment. */
+function segmentPorts(segments, overrides = {}) {
+  const handles = [fakeHandle(), fakeHandle()]
+  const pool = [...segments]
+  const { calls, port, dialogState } = makePorts({
+    record: fakeRecordPort([{ handle: handles[0] }, { handle: handles[1] }]),
+    transcribe: async () => ({ text: pool.shift() ?? "" }),
+    getRoute: () => ({ type: "session", sessionID: "s1" }),
+    ...overrides,
+  })
+  return { calls, port, dialogState, handles }
+}
+
+test("a press while the dialog is open starts the next segment", async () => {
+  const { calls, port, handles } = segmentPorts(["first bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle() // segment 1
+  await controller.toggle() // stop → dialog opens
+  await controller.toggle() // dialog open + idle → next segment
+
+  assert.equal(calls.recordStarts.length, 2)
+  assert.equal(controller.phase(), "recording")
+  assert.deepEqual(calls.dialogToggles, [true], "dialog never closed between segments")
+  assert.equal(handles[1].killCalls, 0)
+})
+
+test("a later stop appends to the live dialog text — manual edits survive", async () => {
+  const { calls, port, dialogState } = segmentPorts(["first bit", "second bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  dialogState.content = "first bit EDITED" // the user fixed the transcript
+  await controller.toggle()
+  await controller.toggle()
+
+  assert.equal(calls.dialogOpens.length, 2)
+  assert.equal(calls.dialogOpens[1].text, "first bit EDITED second bit")
+  assert.equal(calls.dialogOpens[1].sessionID, "s1", "the dialog's session wins")
+  assert.equal(calls.promptSends.length, 0)
+  assert.equal(controller.phase(), "idle")
+  assert.deepEqual(calls.dialogToggles, [true], "no open/close churn on append")
+})
+
+test("submit while a segment is recording is refused with an info toast", async () => {
+  const { calls, port, handles } = segmentPorts(["first bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle() // segment 2 recording
+  await calls.dialogOpens[0].onSubmit("early submit")
+  await flush()
+
+  assert.equal(calls.promptSends.length, 0)
+  assert.equal(handles[1].killCalls, 0, "the recording continues")
+  assert.equal(controller.phase(), "recording")
+  assert.match(lastToast(calls).message, /stop the segment/i)
+})
+
+test("esc while a segment is recording discards everything", async () => {
+  const { calls, port, handles } = segmentPorts(["first bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle() // segment 2 recording
+  calls.dialogOpens[0].onClosed() // esc
+  await flush()
+
+  assert.equal(handles[1].killCalls, 1)
+  assert.ok(handles[1].discards >= 1)
+  assert.equal(calls.transcribes.length, 1, "only segment 1 was transcribed")
+  assert.equal(calls.promptSends.length, 0)
+  assert.equal(controller.phase(), "idle")
+  assert.deepEqual(calls.dialogToggles, [true, false])
+})
+
+test("an empty segment while the dialog is open changes nothing", async () => {
+  const { calls, port, dialogState } = segmentPorts(["first bit", "   "])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle() // empty segment 2
+
+  assert.equal(calls.dialogOpens.length, 1, "no re-open with joined text")
+  assert.equal(dialogState.content, "first bit", "the dialog text survives")
+  assert.deepEqual(calls.dialogToggles, [true])
+  assert.match(lastToast(calls).message, /no speech recognized/i)
+  assert.equal(controller.phase(), "idle")
+})
+
+test("a failed transcription while the dialog is open keeps the dialog", async () => {
+  const fail = new Error("fetch failed")
+  fail.kind = "unreachable"
+  const attempts = [Promise.resolve({ text: "first bit" }), Promise.reject(fail)]
+  const { calls, port } = segmentPorts([], {
+    transcribe: () => attempts.shift(),
+  })
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle() // segment 2 unreachable
+
+  assert.equal(calls.dialogOpens.length, 1)
+  assert.deepEqual(calls.dialogToggles, [true])
+  assert.match(lastToast(calls).message, /STT member unreachable/i)
+  assert.equal(controller.phase(), "idle")
+})
+
+test("a stale onClosed from a dialog replaced by an append is ignored", async () => {
+  const { calls, port, dialogState } = segmentPorts(["first bit", "second bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  const first = calls.dialogOpens[0]
+  await controller.toggle()
+  await controller.toggle() // append → re-open (seq 2)
+  first.onClosed() // the host's late close event for the replaced dialog
+
+  assert.deepEqual(calls.dialogToggles, [true], "the live dialog stays open")
+  assert.equal(calls.promptSends.length, 0)
+  await calls.dialogOpens[1].onSubmit(dialogState.content) // the live dialog still works
+  await flush()
+  assert.deepEqual(calls.promptSends, [{ sessionID: "s1", text: "first bit second bit" }])
+})
+
+test("after a successful submit the next dictation starts fresh", async () => {
+  const { calls, port } = segmentPorts(["first bit", "second bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await calls.dialogOpens[0].onSubmit("first bit")
+  await flush()
+  await controller.toggle()
+  await controller.toggle()
+
+  assert.equal(calls.dialogOpens.length, 2)
+  assert.equal(calls.dialogOpens[1].text, "second bit", "no old text leaks in")
+  assert.deepEqual(calls.promptSends, [{ sessionID: "s1", text: "first bit" }])
+})
+
+test("append after a home-route bootstrap keeps the created session, route changes don't matter", async () => {
+  let route = { type: "home" }
+  const { calls, port } = segmentPorts(["first bit", "second bit"], {
+    getRoute: () => route,
+    sessionCreate: async () => ({ id: "fresh-session" }),
+  })
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle() // home → session created → dialog there
+  route = { type: "plugin", id: "x", name: "x" } // the user navigated away
+  await controller.toggle()
+  await controller.toggle() // append
+
+  assert.equal(calls.sessionCreates.length, 1)
+  assert.equal(calls.dialogOpens[1].sessionID, "fresh-session")
+  assert.equal(calls.dialogOpens[1].text, "first bit second bit")
+})
+
+test("dialog.open throwing on an append falls back to the clipboard with the joined text", async () => {
+  let opens = 0
+  const { calls, port } = segmentPorts(["first bit", "second bit"], {
+    dialog: {
+      open(spec) {
+        if (++opens > 1) throw new Error("dialog API drifted")
+        calls.dialogOpens.push(spec)
+        return { getText: () => spec.text }
+      },
+      close() {
+        calls.dialogCloses.push(true)
+      },
+    },
+  })
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle()
+  await controller.toggle() // append → open throws
+
+  assert.deepEqual(calls.clipboards, ["first bit second bit"])
+  assert.deepEqual(calls.dialogToggles, [true, false])
+  assert.match(lastToast(calls).message, /clipboard/i)
+})
+
+test("the recording cap applies per segment", async () => {
+  const { calls, port, handles } = segmentPorts(["first bit", "second bit"])
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  port.timers.advance(RECORDING_CAP_MS) // auto-stops segment 1
+  await flush()
+  await controller.toggle() // segment 2 — fresh cap timer
+  port.timers.advance(RECORDING_CAP_MS) // auto-stops segment 2
+  await flush()
+
+  assert.equal(handles[0].killCalls, 1)
+  assert.equal(handles[1].killCalls, 1)
+  assert.equal(calls.transcribes.length, 2)
+  assert.equal(calls.dialogOpens[1].text, "first bit second bit")
+  assert.equal(controller.phase(), "idle")
 })

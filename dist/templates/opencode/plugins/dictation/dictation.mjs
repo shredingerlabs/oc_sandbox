@@ -4,14 +4,19 @@
 // SDK: all host interaction goes through injected ports, which makes this
 // module the feature's JS unit seam (node --test tests/dictation/).
 //
-// State machine: idle → recording → transcribing → delivery (review dialog
-// → explicit submit → session.prompt). Second press during recording stops
-// + transcribes; a press during transcribing is a no-op with an info toast.
-// Delivery: session route → dialog there; home route → create + navigate
-// first; any other route → warning toast + discard. Terminal dialog-path
-// failure → OSC52 clipboard fallback + paste toast. Audio is persisted
-// nowhere beyond the transcription request: the record port's temp artifact
-// is discarded after transcription, success or failure.
+// Segmented state machine (ADR-0036 amendment): idle → recording →
+// transcribing → delivery. Every stop transcribes the segment and APPENDS
+// its text to the open review dialog — the dialog content is the source of
+// truth, so manual edits survive every append; a press while the dialog is
+// open and idle starts the next segment. The first stop opens the dialog
+// (session route → dialog there; home route → create + navigate first; any
+// other route → warning toast + discard). A press during transcribing is a
+// no-op with an info toast; submit (ctrl+enter) while a segment is still
+// recording is refused; esc discards everything, killing a live recording.
+// Terminal dialog-path failure → OSC52 clipboard fallback + paste toast.
+// Audio is persisted nowhere beyond the transcription request: the record
+// port's temp artifact is discarded after transcription, success or
+// failure.
 //
 // Port interface (all injected by tui.tsx):
 //   record.start()            → handle; throws on spawn failure.
@@ -26,9 +31,15 @@
 //                               err.kind = "unreachable" for network-level
 //                               failures (host down / fetch failed).
 //   dialog.open({sessionID, text, onSubmit, onClosed})
-//                             → opens the review dialog; onSubmit(edited)
-//                               fires on ctrl+enter with the current text,
-//                               onClosed on esc or a host-side close.
+//                             → opens (or, on an append, re-shows) the
+//                               review dialog; returns a live handle
+//                               { getText() } reading the CURRENT —
+//                               possibly hand-edited — dialog content
+//                               (the append base). onSubmit(edited) fires
+//                               on ctrl+enter with the current text,
+//                               onClosed on esc or a host-side close (a
+//                               stale onClosed of a dialog replaced by an
+//                               append is ignored by the controller).
 //   dialog.close()            → closes the dialog.
 //   promptSend({sessionID, text}) → Promise; the session.prompt submit route.
 //   sessionCreate()           → Promise<{id}> (home-route bootstrap).
@@ -39,6 +50,8 @@
 //   sttUrl()                  → bare STT member base URL (STT_URL env).
 //   timers {set, clear}       → optional injectable clock for the cap.
 //   onPhase(phase)            → optional phase callback (footer status).
+//   onDialog(open)            → optional callback when the review dialog
+//                               opens/closes (the footer's "continues" state).
 
 export const RECORDING_CAP_MS = 300_000 // ~5 min auto-stop (ADR 0036, D4: constant)
 // WAV header (44 B) + 1 s of 16 kHz mono s16le. Below that the capture is
@@ -52,6 +65,15 @@ export function createDictationController(ports) {
   let capTimer
   let run = 0 // stale-async guard: dispose()/new runs invalidate old flows
   let disposed = false
+  // Review dialog state: the seq guard ignores stale host events from a
+  // dialog replaced by a segment append; dialogSession/dialogText mirror
+  // the live dialog for ports whose open() returns no getText handle.
+  let dialogOpen = false
+  let openSeq = 0
+  let dialogSession = null
+  let dialogText = ""
+  let dialogHandle = null
+  let sendBusy = false
 
   const toast = (message, variant = "info") =>
     ports.toast({ title: "Dictation", message, variant })
@@ -165,20 +187,36 @@ export function createDictationController(ports) {
 
     if (!text.trim()) {
       setPhase("idle")
-      toast("No speech recognized", "warning")
+      toast("No speech recognized", "warning") // an open dialog stays open — only this empty segment is lost
       return
     }
 
     setPhase("idle")
-    await deliver(text, current)
+    const segment = text.trim()
+    if (dialogOpen) {
+      appendSegment(segment)
+      return
+    }
+    await deliver(segment, current)
   }
 
   // --- delivery ---------------------------------------------------------------
 
-  const deliver = async (text, current) => {
+  /** The live dialog content (edits included) is the append base. */
+  const appendSegment = (segment) => {
+    let base = dialogText
+    try {
+      base = dialogHandle?.getText?.() ?? dialogText
+    } catch {
+      // destroyed renderable — fall back to the mirror
+    }
+    openReview(dialogSession, base ? `${base.replace(/\s+$/, "")} ${segment}` : segment)
+  }
+
+  const deliver = async (segment, current) => {
     const route = ports.getRoute()
     if (route?.type === "session") {
-      openReview(route.sessionID, text)
+      openReview(route.sessionID, segment)
       return
     }
     if (route?.type === "home") {
@@ -192,47 +230,86 @@ export function createDictationController(ports) {
       }
       if (current !== run || disposed) return
       ports.navigate({ type: "session", sessionID: created.id })
-      openReview(created.id, text)
+      openReview(created.id, segment)
       return
     }
     // No composer on this route — discard rather than lose the text silently.
     toast("No composer on this screen — transcript discarded", "warning")
   }
 
-  const openReview = (sessionID, initial) => {
-    let sent = false
-    let closed = false
-    const submit = async (edited) => {
-      if (sent || closed || disposed) return
-      const text = String(edited ?? "").trim()
-      if (!text) {
-        ports.dialog.close() // empty → close silently
-        return
-      }
-      sent = true // double-submit guard while the send is in flight
-      try {
-        await ports.promptSend({ sessionID, text })
-      } catch (error) {
-        sent = false // explicit retry on the next submit — never auto-retry
-        toast(`Send failed: ${messageOf(error)} — the dialog stays open, submit again to retry`, "error")
-        return
-      }
-      closed = true
-      ports.dialog.close()
+  const openReview = (sessionID, text) => {
+    const seq = ++openSeq
+    dialogSession = sessionID
+    dialogText = text
+    if (!dialogOpen) {
+      dialogOpen = true
+      ports.onDialog?.(true)
     }
+    const spec = {
+      sessionID,
+      text,
+      onSubmit: (edited) => void submit(seq, edited),
+      onClosed: () => {
+        if (seq !== openSeq) return // stale close of a dialog replaced by an append
+        dialogClosed()
+      },
+    }
+    let handle
     try {
-      ports.dialog.open({
-        sessionID,
-        text: initial,
-        onSubmit: (edited) => void submit(edited),
-        onClosed: () => {
-          closed = true // esc / host-side close: nothing is ever sent
-        },
-      })
+      handle = ports.dialog.open(spec)
     } catch {
       // Terminal dialog-path failure (plugin-API drift after an update):
       // the failure-only clipboard fallback (spec story 33).
-      fallbackToClipboard(initial)
+      dialogOpen = false
+      dialogHandle = null
+      ports.onDialog?.(false)
+      fallbackToClipboard(text)
+      return
+    }
+    dialogHandle = handle ?? null
+  }
+
+  const submit = async (seq, edited) => {
+    if (seq !== openSeq || disposed) return
+    if (phase === "recording") {
+      toast("Stop the segment first — ctrl+alt+s", "info")
+      return
+    }
+    const text = String(edited ?? "").trim()
+    if (!text) {
+      ports.dialog.close() // empty → close silently (the close event cleans up)
+      return
+    }
+    if (sendBusy) return // double-submit guard while the send is in flight
+    sendBusy = true
+    try {
+      await ports.promptSend({ sessionID: dialogSession, text })
+    } catch (error) {
+      sendBusy = false // explicit retry on the next submit — never auto-retry
+      toast(`Send failed: ${messageOf(error)} — the dialog stays open, submit again to retry`, "error")
+      return
+    }
+    ports.dialog.close()
+  }
+
+  /** Esc / host-side close / post-submit close: nothing is ever sent from
+   * here. Esc while a segment is still recording discards everything. */
+  const dialogClosed = () => {
+    if (!dialogOpen) return
+    dialogOpen = false
+    dialogHandle = null
+    ports.onDialog?.(false)
+    if (phase === "recording") {
+      clearCapTimer()
+      const handle = active
+      active = null
+      try {
+        handle?.kill()
+      } catch {
+        // already gone
+      }
+      handle?.discard()
+      setPhase("idle")
     }
   }
 
@@ -269,6 +346,9 @@ export function createDictationController(ports) {
     const handle = active
     active = null
     setPhase("idle")
+    dialogOpen = false
+    dialogHandle = null
+    ports.onDialog?.(false)
     if (handle) {
       try {
         handle.kill()

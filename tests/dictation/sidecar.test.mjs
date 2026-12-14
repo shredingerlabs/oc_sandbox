@@ -12,6 +12,7 @@ import {
   encodeWavPcm16,
   pickCodec,
   downmixChannels,
+  joinTranscript,
 } from "../../dist/stt/public/app.js"
 
 // --- little-endian byte readers (independent source of truth) -------------
@@ -104,4 +105,16 @@ test("pickCodec falls back to audio/mp4 (Safari AAC) when webm is absent", () =>
 
 test("pickCodec returns null when nothing is supported", () => {
   assert.equal(pickCodec(() => false), null)
+})
+
+// --- segmented transcripts (ADR-0036 amendment) --------------------------------
+
+test("joinTranscript appends a segment to existing text with a single space", () => {
+  assert.equal(joinTranscript("first bit", "second bit"), "first bit second bit")
+  assert.equal(joinTranscript("trailing spaces   ", "next"), "trailing spaces next")
+})
+
+test("joinTranscript on empty text returns just the segment", () => {
+  assert.equal(joinTranscript("", "first bit"), "first bit")
+  assert.equal(joinTranscript(undefined, "first bit"), "first bit")
 })

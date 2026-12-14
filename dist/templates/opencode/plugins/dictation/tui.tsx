@@ -6,9 +6,13 @@
 // is bind-mounted by start.sh, PULSE_SERVER set accordingly) into a temp
 // WAV (16 kHz mono s16); stopping POSTs it to the workspace's STT member
 // (STT_URL, whisper.cpp /inference) and the transcript opens in an editable
-// review dialog. Submit (ctrl+enter) sends the edited text to the session
-// via the plugin client's session.prompt; esc discards; the clipboard
-// (OSC52) is the failure-only fallback when the dialog path is unavailable.
+// review dialog. Segmented dictation (ADR-0036 amendment): every stop
+// APPENDS the segment's text to the live dialog — the dialog stays open
+// while you think, the next ctrl+alt+s records the following segment, and
+// the dialog content (hand edits included) is the append base. Submit
+// (ctrl+enter) sends the edited text to the session via the plugin
+// client's session.prompt; esc discards everything; the clipboard (OSC52)
+// is the failure-only fallback when the dialog path is unavailable.
 //
 // All logic lives in ./dictation.mjs (the JS unit seam, tested with
 // node --test tests/dictation/); this file is only the thin JSX wiring of
@@ -51,6 +55,7 @@ export default Plugin.define({
     if (!ctx.ui) return
 
     const [phase, setPhase] = createSignal("idle")
+    const [dialogOpen, setDialogOpen] = createSignal(false)
 
     // --- port wiring ---------------------------------------------------------
 
@@ -130,14 +135,18 @@ export default Plugin.define({
     // The review dialog — voice-de's openReview, wired to the controller's
     // spec callbacks. Reads the edited text via the textarea ref's plainText
     // (the content-change callback may lag); cursorOffset to the end is
-    // deferred because the host re-syncs initialValue after mount.
+    // deferred because the host re-syncs initialValue after mount. Returns
+    // the getText handle the controller uses as the append base for the
+    // next segment; a segment append calls open again, and dialog.show
+    // replaces the mounted dialog with the joined text (verified live:
+    // the ctrl+alt+s keymap keeps firing under an open dialog).
     type ReviewSpec = {
       sessionID: string
       text: string
       onSubmit: (edited: string) => void
       onClosed: () => void
     }
-    const openReviewDialog = (spec: ReviewSpec) => {
+    const openReviewDialog = (spec: ReviewSpec): { getText: () => string } => {
       let area: { plainText?: string; cursorOffset?: number } | undefined
       let edited = spec.text
       let closed = false
@@ -198,6 +207,7 @@ export default Plugin.define({
           spec.onClosed()
         },
       )
+      return { getText: getContent }
     }
 
     const controller = createDictationController({
@@ -216,6 +226,7 @@ export default Plugin.define({
         ctx.ui.toast.show({ title, message, variant, duration }),
       sttUrl: () => process.env.STT_URL ?? "",
       onPhase: setPhase,
+      onDialog: setDialogOpen,
     })
 
     // --- footer status slot ----------------------------------------------------
@@ -226,6 +237,7 @@ export default Plugin.define({
         const p = phase()
         if (p === "recording") return <text>🔴 REC · ctrl+alt+s stops</text>
         if (p === "transcribing") return <text>🟡 Transcribing…</text>
+        if (dialogOpen()) return <text>🎤 ctrl+alt+s continues · esc discards</text>
         return <text>🎤 ctrl+alt+s dictates</text>
       },
     })
@@ -246,7 +258,7 @@ export default Plugin.define({
           id: "dictation.toggle",
           title: "Dictate: start/stop recording",
           description:
-            "Record with the workspace microphone, transcribe via the local STT member, review and submit.",
+            "Record with the workspace microphone, transcribe via the local STT member; every stop appends to the review dialog — submit when ready.",
           group: "Dictation",
           bind: "ctrl+alt+s",
           palette: true,

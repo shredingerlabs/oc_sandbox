@@ -370,14 +370,21 @@ stops with the workspace pod like every other pod member.
 ### In the OpenCode TUI (`ctrl+alt+s`)
 
 Press `ctrl+alt+s` once to start recording, again to stop (recordings stop and
-transcribe automatically after ~5 minutes). The transcript opens in an
-editable review dialog:
+transcribe automatically after ~5 minutes per segment). Every stop appends the
+segment's transcript to the review dialog — the dialog stays open while you
+think, and the next `ctrl+alt+s` records the following segment onto it
+(segmented dictation):
 
-- **`ctrl+enter` submits** the edited text to your session.
-- **`esc` discards** — nothing is ever submitted without that explicit confirm.
+- **The dialog text is the append base** — your manual edits survive every
+  append; the cursor lands at the end.
+- **`ctrl+enter` submits** the edited text to your session. While a segment is
+  still recording, submit is refused with a toast — stop the segment first.
+- **`esc` discards everything** — the dialog text and any live recording;
+  nothing is ever submitted without that explicit confirm.
 - **Empty text closes the dialog silently.**
 - **A failed send keeps the dialog open** with your edited text and an error
-  toast; submit again to retry (never auto-retried).
+  toast; submit again to retry (never auto-retried). A failed segment
+  transcription keeps the dialog text and loses only that segment.
 - From the **home route**, dictation creates a session first (exactly like
   typing a prompt there); on any other route the transcript is discarded with
   a warning toast.
@@ -409,7 +416,9 @@ opencode-sandbox-pod-<id>` shows it). Open it with the microphone icon on
 the workspace card (Workspace → Open — visible while the workspace runs
 dictation-enabled; the click resolves the live port and opens a new tab),
 or navigate to the port directly. Record with the
-browser microphone and copy the transcript into the web composer. Chrome and
+browser microphone — press Record again to stop a segment; its transcript is
+appended to the textarea, so you can wait and record further segments before
+copying the whole transcript into the web composer. Chrome and
 Firefox record webm/opus, Safari falls back to mp4/AAC; recordings stay
 in-memory. The sidecar is reachable only from your own machine (loopback
 publish).
