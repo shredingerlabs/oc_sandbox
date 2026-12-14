@@ -161,7 +161,7 @@ dist/scripts/start.sh ~/workspaces/customer-x --edition swdev       # bundle ali
 | `--use_proxy --hil_mode` | pasta   | Squid allowlist | Scope + MCU                | HIL with restricted network        |
 | `--cbm_ui`               | pasta   | no              | –                          | CBM knowledge-graph UI (port 9749) |
 | `--use_proxy --cbm_ui`   | pasta   | Squid allowlist | –                          | Proxy + graph UI                   |
-| `--search_mode searxng`  | pasta   | no              | –                          | SearXNG web search (per-workspace pod member, no proxy) |
+| `--use_searxng on`       | pasta   | no              | –                          | SearXNG web search (per-workspace pod member, no proxy) |
 | `--start_web --detach`   | pasta   | no              | –                          | OpenCode web UI (port 4096)        |
 
 `pasta` is the primary rootless network mode; when the host has no usable pasta
@@ -189,7 +189,7 @@ dist/scripts/start.sh ~/workspaces/hil-tests --toolchains go,arm-embedded,arduin
 dist/scripts/start.sh ~/workspaces/customer-x --use_proxy
 
 # Web search via the workspace's own SearXNG pod member
-dist/scripts/start.sh ~/workspaces/customer-x --search_mode searxng
+dist/scripts/start.sh ~/workspaces/customer-x --use_searxng on
 
 # Completely offline
 dist/scripts/start.sh ~/workspaces/customer-x --offline

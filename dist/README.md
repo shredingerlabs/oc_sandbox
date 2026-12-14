@@ -405,8 +405,6 @@ later from `<url>`.
 - `--use_context7 <on|off>` – The Context7 docs MCP (default on; absent flag
   reads on). Absent `--use_websearch`/`--use_searxng` flags mean the legacy
   defaults (websearch on, searxng off)
-- `--search_mode <none|websearch|searxng>` – Deprecated tri-state (#233 removes
-  it): maps onto the toggles above wherever those are absent
 - `--offline` – Completely offline (no network)
 - `--hil_mode` – HIL tests with USB devices (oscilloscope, MCU)
 - `--cbm_ui` – CBM knowledge-graph UI (port 9749)

@@ -23,8 +23,7 @@
 #                      Parallel env + config seed; on by default)
 #   --use_searxng      on|off — the oc-searxng pod member + SearXNG MCP
 #                      (off by default; not combinable with --use_proxy,
-#                      ADR 0026). Absent flags mean the legacy defaults;
-#                      --search_mode (deprecated, #233) still parses.
+#                      ADR 0026). Absent flags mean the legacy defaults.
 #   --use_context7     on|off — the Context7 docs MCP (on by default;
 #                      absent flag reads on)
 #   --offline          no network (local models only)
@@ -107,16 +106,13 @@ shift
 USE_PROXY=false
 USE_STT=false
 # Search toggles (ADR 0049): the legacy defaults are websearch on /
-# searxng off — absent flags reproduce the pre-toggle behavior. The
-# retired --search_mode (deprecated; #233 removes it) maps onto the
-# toggles wherever the new flags are absent.
+# searxng off — absent flags reproduce the pre-toggle behavior.
 USE_WEBSEARCH=true
 USE_SEARXNG=false
 USE_CONTEXT7=true
 USE_WEBSEARCH_GIVEN=0
 USE_SEARXNG_GIVEN=0
 USE_CONTEXT7_GIVEN=0
-SEARCH_MODE="websearch"
 OFFLINE=false
 HIL_MODE=false
 CBM_UI=false
@@ -173,11 +169,6 @@ while [[ $# -gt 0 ]]; do
         *)   echo "Error: --use_context7 expects on|off, got: $2" >&2; exit 1 ;;
       esac
       USE_CONTEXT7_GIVEN=1
-      shift 2
-      ;;
-    --search_mode)
-      [[ $# -ge 2 ]] || { echo "--search_mode requires a value" >&2; exit 1; }
-      SEARCH_MODE="$2"
       shift 2
       ;;
     --offline)          OFFLINE=true;   shift ;;
@@ -295,27 +286,8 @@ fi
 printf '==> Toolchain set: %s\n' "${TOOLCHAIN_IDS[*]:-"(base only)"}" >&2
 
 # --- Search toggles (ADR 0049) ---------------------------------------------------
-# The retired --search_mode (deprecated; #233 removes it) maps onto the
-# effective toggles wherever the new flags are absent — websearch mode
-# and the defaults already agree, so only searxng/none contribute.
-case "$SEARCH_MODE" in
-  websearch|none|searxng) ;;
-  *)
-    echo "Error: unknown --search_mode: $SEARCH_MODE" >&2
-    echo "Allowed: websearch (default), none, searxng" >&2
-    exit 1
-    ;;
-esac
-case "$SEARCH_MODE" in
-  searxng)
-    ((USE_WEBSEARCH_GIVEN)) || USE_WEBSEARCH=false
-    ((USE_SEARXNG_GIVEN)) || USE_SEARXNG=true
-    ;;
-  none)
-    ((USE_WEBSEARCH_GIVEN)) || USE_WEBSEARCH=false
-    ;;
-esac
-# Combination exclusions (ADR 0026) BEFORE any container access: the
+# The effective booleans come straight from the flags (absent flags =
+# the legacy defaults above). Combination exclusions (ADR 0026) BEFORE any container access: the
 # proxy/oc-searxng must not be started just to abort afterwards. The
 # reads are the effective booleans — both-off + proxy is legal.
 if $USE_SEARXNG && $OFFLINE; then
@@ -460,10 +432,10 @@ if [[ -f "${CONFIG_DIR}/opencode.json" ]] && command -v jq >/dev/null 2>&1; then
   if $USE_WEBSEARCH; then shape_websearch=on; fi
   if $USE_SEARXNG; then shape_searxng=on; fi
   if $USE_CONTEXT7; then shape_context7=on; fi
-  bash "${SCRIPT_DIR}/configure-workspace.sh" search-mode "$WORKSPACE_ROOT" \
+  bash "${SCRIPT_DIR}/configure-workspace.sh" add-ons "$WORKSPACE_ROOT" \
     --use_websearch "$shape_websearch" --use_searxng "$shape_searxng" \
     --use_context7 "$shape_context7" ||
-    echo "Warning: applying search-mode to opencode.json failed — it retries on the next start." >&2
+    echo "Warning: applying the add-on toggles to opencode.json failed — it retries on the next start." >&2
   # Pi config mirror (#219): seed .pi_data/models.json when the resolved
   # set contains pi-agent — the same condition that gates the agent-dir
   # mount. Same pattern as above: idempotent; a failure does not block

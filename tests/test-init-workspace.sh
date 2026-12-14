@@ -302,11 +302,13 @@ seed_state() {
 
 # Das Go-Wizard (sandboxcfg.Create + PatchString) legt die sandbox_config.json
 # an, bevor der erste Start laeuft — hier nachgebildet (jq-Spiegel des
-# Create-Payloads fuer ein pkm-Projekt).
+# Create-Payloads fuer ein pkm-Projekt, ADR 0049: die Add-Ons-Booleans,
+# search_mode wird nie geschrieben).
 jq -n '{container_edition: "pkm", container_modes: ["skills"], start_option: "opencode",
         cbm_auto_index: true, cbm_auto_watch: true, ai_provider: "none",
         workspace_source: "empty", repo_url: "", workspace_kind: "pkm",
-        search_mode: "websearch", setup_complete: false, version: "2.0"}' \
+        use_websearch: true, use_searxng: false, use_context7: true,
+        setup_complete: false, version: "2.0"}' \
   > "$root_pkm/.opencode_config/sandbox_config.json"
 
 if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$root_pkm" --edition pkm --detach \

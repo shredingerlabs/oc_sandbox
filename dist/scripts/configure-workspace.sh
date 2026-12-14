@@ -18,7 +18,7 @@
 #   ai-provider <workspace-root> --name <n> --endpoint <u> --token <t> [--replace]
 #   opencode-config <workspace-root> --id <i> --name <n> --endpoint <u>
 #   ai-provider-remove <workspace-root> --id <i>
-#   search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>
+#   add-ons <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>
 #   migrate-opencode-config <workspace-root>
 #   pi-config <workspace-root>
 #
@@ -497,9 +497,9 @@ cmd_opencode_config() {
   write_config_without_backup "$config_file" "$config"
 }
 
-# search-mode: brings the workspace's opencode.json into the configured
+# add-ons: brings the workspace's opencode.json into the configured
 # add-on shape (ADR 0049) — additive per toggle, driven by the three
-# toggles (the shaping does NOT read the retired search_mode):
+# toggles:
 # --use_websearch on keeps/seeds {"provider": "random"} only when the
 # key is absent (a user pin survives), off removes it; --use_searxng on
 # keeps/seeds mcp.servers["searxng-mcp"] (other servers and .mcp members
@@ -509,7 +509,7 @@ cmd_opencode_config() {
 # entry. All three values are required. The doc is written back only
 # when its content changes; a missing opencode.json is a no-op
 # (init-workspace.sh seeds the basic template).
-cmd_search_mode() {
+cmd_add_ons() {
   local workspace_path="" websearch="" searxng="" context7=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -521,7 +521,7 @@ cmd_search_mode() {
     esac
   done
 
-  [[ -n "$workspace_path" ]] || die "Usage: $0 search-mode <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>" 2
+  [[ -n "$workspace_path" ]] || die "Usage: $0 add-ons <workspace-root> --use_websearch <on|off> --use_searxng <on|off> --use_context7 <on|off>" 2
   [[ -n "$websearch" ]] || die "Missing --use_websearch" 2
   [[ -n "$searxng" ]] || die "Missing --use_searxng" 2
   [[ -n "$context7" ]] || die "Missing --use_context7" 2
@@ -725,7 +725,7 @@ pi_ensure_symlink() {
 # local server converted per Pi's OpenCode conversion table: command
 # array -> command string, environment -> env) always; context7 (remote
 # -> URL entry) and searxng-mcp exactly when opencode.json carries them
-# — search-mode seeds/removes them there before this seeder runs at the
+# — add-ons seeds/removes them there before this seeder runs at the
 # same call site, so the mirror tracks every add-on-toggle change and
 # the agents stay in lockstep (ADR 0049 amends ADR 0048's "Context7
 # always"). OpenCode's websearch built-in is an OpenCode
@@ -757,7 +757,7 @@ pi_ensure_symlink() {
 # the OpenCode side — a provider removed from opencode.json disappears
 # from the mirror, a search-toggle switch away from searxng removes the
 # SearXNG entry and the Context7 toggle removes the Context7 entry (the
-# mirror tracks the OpenCode side: search-mode drops it from
+# mirror tracks the OpenCode side: add-ons drops it from
 # opencode.json, the seeder follows) — while entries the user
 # hand-added to models.json or
 # mcp.json survive every re-seed untouched. Idempotent: written only
@@ -874,7 +874,7 @@ cmd_pi_config() {
 
   # --- mcp.json (#220): MCP parity with OpenCode -----------------------------------
   # The gate is the OpenCode side's applied state: searxng-mcp is
-  # mirrored exactly when opencode.json carries it — search-mode writes
+  # mirrored exactly when opencode.json carries it — add-ons writes
   # it there before this seeder runs at the same call site (start.sh),
   # so the mirror tracks every search-toggle change and the agents stay
   # in lockstep. Context7 is gated the same way (ADR 0049 amends ADR
@@ -944,7 +944,7 @@ main() {
     vcs-credentials) cmd_vcs_credentials "$@" ;;
     ai-provider) cmd_ai_provider "$@" ;;
     opencode-config) cmd_opencode_config "$@" ;;
-    search-mode) cmd_search_mode "$@" ;;
+    add-ons) cmd_add_ons "$@" ;;
     ai-provider-remove) cmd_ai_provider_remove "$@" ;;
     migrate-opencode-config) cmd_migrate_opencode_config "$@" ;;
     pi-config) cmd_pi_config "$@" ;;

@@ -43,20 +43,20 @@ set_provider() {
     && mv "$file.tmp" "$file"
 }
 
-# set_search_mode flips the OpenCode side through the real search-mode
-# subcommand (the pairing pi-config mirrors: search-mode seeds/removes
+# set_add_ons flips the OpenCode side through the real add-ons
+# subcommand (the pairing pi-config mirrors: add-ons seeds/removes
 # searxng-mcp and context7 in opencode.json, pi-config follows — the
 # additive toggle shaping, ADR 0049). searxng maps to searxng on/
 # websearch off; none to both off; websearch to websearch on/searxng
 # off. The optional third argument is the Context7 toggle (default on).
-set_search_mode() {
+set_add_ons() {
   local mode="$2" context7="${3:-on}"
   local websearch="on" searxng="off"
   case "$mode" in
     searxng) websearch="off" searxng="on" ;;
     none)    websearch="off" searxng="off" ;;
   esac
-  bash "$CONF_SCRIPT" search-mode "$1" --use_websearch "$websearch" --use_searxng "$searxng" --use_context7 "$context7"
+  bash "$CONF_SCRIPT" add-ons "$1" --use_websearch "$websearch" --use_searxng "$searxng" --use_context7 "$context7"
 }
 
 # set_cred writes the provider's credential file (the ai-provider
@@ -250,7 +250,7 @@ jq -e '[.providers.bare.models[].id] == ["bare-1"]' "$root/.pi_data/models.json"
 # command selects stdio, a url selects streamable HTTP).
 root=$(new_root mcp)
 # The OpenCode side carries Context7 (the creation template seeds it,
-# search-mode keeps it) — the mirror follows it.
+# add-ons keeps it) — the mirror follows it.
 jq '.mcp.servers = {"context7": {"url": "https://mcp.context7.com/mcp"}}' \
   "$root/.opencode_config/opencode.json" > "$root/.opencode_config/opencode.json.tmp" \
   && mv "$root/.opencode_config/opencode.json.tmp" "$root/.opencode_config/opencode.json"
@@ -275,10 +275,10 @@ jq -e '.mcpServers.context7 == {"url":"https://mcp.context7.com/mcp"}' "$mcp" >/
 [[ ! -e "$root/workspace/.pi" ]] || fail "the seeder must not create .pi/ in the workspace (project trust)"
 [[ ! -e "$root/.pi" ]] || fail "the seeder must not create .pi/ in the workspace root"
 
-# The SearXNG toggle on: the OpenCode side (the real search-mode seeder)
+# The SearXNG toggle on: the OpenCode side (the real add-ons seeder)
 # carries searxng-mcp; pi-config mirrors it with the same shape
 # (mcp-searxng).
-set_search_mode "$root" searxng
+set_add_ons "$root" searxng
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","searxng-mcp"]' "$mcp" >/dev/null \
   || fail "searxng toggle on must add searxng-mcp beside the always-on two"
@@ -288,11 +288,11 @@ jq -e '.mcpServers["searxng-mcp"] == {"command":"mcp-searxng"}' "$mcp" >/dev/nul
 # A search-toggle switch away from searxng removes the SearXNG entry
 # (the mirror tracks the OpenCode side); the always-on two stay. Both
 # off and websearch-on behave the same.
-set_search_mode "$root" none
+set_add_ons "$root" none
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
   || fail "switching searxng off must remove searxng-mcp"
-set_search_mode "$root" websearch
+set_add_ons "$root" websearch
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
   || fail "websearch toggle must not seed searxng-mcp (no Pi equivalent of the built-in)"
@@ -303,7 +303,7 @@ jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/nu
 # flipped on again — the hand-added entry below survives every re-seed
 # throughout.
 jq '.mcpServers["hand-mcp"] = {"command":"my-mcp"}' "$mcp" > "$mcp.tmp" && mv "$mcp.tmp" "$mcp"
-set_search_mode "$root" websearch off
+set_add_ons "$root" websearch off
 [[ "$(jq -r '.mcp.servers["context7"] | not' "$root/.opencode_config/opencode.json")" == "true" ]] \
   || fail "context7 toggle off must remove the OpenCode-side context7 entry"
 bash "$CONF_SCRIPT" pi-config "$root"
@@ -311,7 +311,7 @@ jq -e '.mcpServers | keys == ["codebase-memory-mcp","hand-mcp"]' "$mcp" >/dev/nu
   || fail "context7 toggle off must remove the managed context7 entry (codebase-memory-mcp + hand-added stay)"
 [[ "$(cat "$root/.pi_data/.managed-mcp-servers")" == "codebase-memory-mcp" ]] \
   || fail "the mcp ledger must drop context7 with the toggle"
-set_search_mode "$root" websearch
+set_add_ons "$root" websearch
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","hand-mcp"]' "$mcp" >/dev/null \
   || fail "context7 toggle on must re-seed the managed entry beside the others"

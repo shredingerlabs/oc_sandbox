@@ -130,7 +130,7 @@ Run these steps before cutting a release; CI cannot verify them:
    after an update to pick the rewrites up, or a set's next start
    assembles from the stale-but-derivable images (the update's image GC pass
    reclaims whatever no longer derives).
-2. **Restart both kinds of workspaces** (a `search_mode: searxng` workspace and a
+2. **Restart both kinds of workspaces** (a SearXNG-toggle workspace and a
    `--use_proxy` workspace) and verify inside the container:
    - `searxng_web_search` returns structured results (per-pod SearXNG member,
      `SEARXNG_URL=http://127.0.0.1:8080` bare — mcp-searxng appends `/search`

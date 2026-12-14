@@ -31,7 +31,7 @@ func checkWebUIProxy(home, root string) Item {
 	// carries the shared allowlist the seeds/reset derive from.
 	rootA := seedWSFixture(home, "proxycheck", "swdev", nil, "web")
 	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(rootA), "search_mode", "websearch"); err != nil {
-		p.reasonf("search_mode patch: %v", err)
+		p.reasonf("search_mode seed patch: %v", err)
 		return p.finish()
 	}
 	if err := sandboxcfg.PatchBool(home, sandboxcfg.Path(rootA), "use_proxy", true); err != nil {

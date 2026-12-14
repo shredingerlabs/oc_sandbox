@@ -201,7 +201,7 @@ body { background:var(--bg); color:var(--ink);
 .wizard .rows .row { padding:10px 0; border-bottom:1px solid var(--hairline); }
 .wizard .rows .row:last-child { border-bottom:0; }
 /* the Modes and Search rows right-align their control clusters (switch
-   group / search-mode triad) like the prototype's row action column */
+   group / Add Ons toggles) like the prototype's row action column */
 .wizard .row[data-row="modes"], .wizard .row[data-row="search"] {
   display:flex; align-items:center; flex-wrap:wrap; }
 .wizard .row[data-row="modes"] .swgroup,
