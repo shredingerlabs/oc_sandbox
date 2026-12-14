@@ -331,7 +331,7 @@ control (§6), theme toggle (dark/bright), and the footer update banner (§12).
   `pkm` pins edition), Edition (preselected `swdev`; inline "Image build" row when
   the image is missing, folded into the create confirm + chain per existing TUI
   contract), VCS-credential select + AI-provider select fed from the catalogs
-  (pick-only — entries are managed in Settings → VCS Tracker / AI-Provider;
+  (pick-only — entries are managed in Workspace → VCS Tracker / AI-Provider;
   user amendment 2026-11-17: the inline "New…" and "Add provider…" options
   were removed from both display modes), each with its per-workspace token
   input inline. Create runs the one create-chain task (§9) with every step
@@ -344,6 +344,7 @@ control (§6), theme toggle (dark/bright), and the footer update banner (§12).
   the §6 matrix. Login WEB-style pair-link handling belongs to the Open screen's
   Web action.
 - **Settings → VCS Tracker / AI-Provider** — global catalog lists as cards (§8).
+  user amendment 2026-12-14: the two entries moved to the sidebar's Workspace group beneath New — screens, routes, nav identifiers, and count pills unchanged, both stay Standard-visible; the screens remain the global token-free catalogs (presentation-only, ADR-0031 untouched).
 - **Settings → Import Workspace** — path input (server-side validation) +
   legacy-folder convert action (§2).
 - **Settings → Update** — phases, "Check now", embedded log pane, restart note (§12).

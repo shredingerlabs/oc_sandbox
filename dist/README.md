@@ -71,7 +71,7 @@ organizational.
 
 During workspace setup, the WebUI collects the VCS credentials and the AI
 provider as catalog picks: both selects read the reusable catalogs
-(Settings → VCS Tracker / AI-Provider). Supported tracker kinds are GitHub,
+(Workspace → VCS Tracker / AI-Provider). Supported tracker kinds are GitHub,
 gitlab.com, and own GitLab instances — other hosts are unsupported (pick
 `none` and configure git inside the workspace). Tokens use hidden inputs and
 remain in workspace-local `gh-cli/hosts.yml`, `glab-cli/config.yml` (hosts
@@ -81,7 +81,7 @@ the git identity rides with the picked tracker entry. The AI provider
 token in `.opencode_data/credentials/<id>` under a slugified provider id; the
 v2-shaped `providers.<id>` section in `opencode.json` references it via
 OpenCode's `{file:...}` substitution. A custom provider (name, endpoint,
-token) is managed in Settings → AI-Provider; replacing existing credentials
+token) is managed in Workspace → AI-Provider; replacing existing credentials
 is a Workspace Settings flow. The basic OpenCode template keeps the agent's
 tools off these secrets: read denies on the in-container mounts of
 `.git_local/`, `.ssh/`, `.opencode_data/credentials/` and `service.json`,
@@ -300,11 +300,11 @@ running containers should be stopped (default: keep them running).
 The first start on a pre-rename installation migrates it once
 (`projects.json`/`project/` → `workspaces.json`/`workspace/`, backups first —
 ADR-0032). Via the WebUI (sidebar: **Workspace → Open**, **Workspace → New**,
-**Settings** with Workspace Settings, Proxy, VCS Tracker, AI-Provider,
-Import Workspace, Export / Restore Config, Images, Containers, Update,
-Uninstall) all further steps run: building the toolchain images, creating the
-workspace root, collecting VCS/tokens hidden, picking toolchain set and
-provider from the catalogs, and starting the sandbox. Running containers
+**Workspace → VCS Tracker / AI-Provider**, **Settings** with Workspace
+Settings, Proxy, Import Workspace, Export / Restore Config, Images,
+Containers, Update, Uninstall) all further steps run: building the
+toolchain images, creating the workspace root, collecting VCS/tokens hidden,
+picking toolchain set and provider from the catalogs, and starting the sandbox. Running containers
 are reused via `podman exec` instead of being restarted.
 
 Dictation (optional, per workspace, off by default): a dictation-enabled

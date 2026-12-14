@@ -57,9 +57,10 @@ func TestHealthzTokenLessAndSilent(t *testing.T) {
 }
 
 // Index shell (§5/#150): GET / under the token prefix serves the Signal
-// index shell — sidebar tree (Workspace → Open/New; Settings sub-menus),
-// Standard/Advanced control, dark/bright theme toggle, footer update
-// banner slot. Screens are stubs (later tickets).
+// index shell — sidebar tree (Workspace → Open/New; Settings sub-menus;
+// #227: VCS Tracker and AI-Provider sit in the Workspace group beneath
+// New), Standard/Advanced control, dark/bright theme toggle, footer
+// update banner slot. Screens are stubs (later tickets).
 func TestIndexShell(t *testing.T) {
 	s := startTestServer(t)
 	resp := get(t, s.URL())
@@ -73,8 +74,8 @@ func TestIndexShell(t *testing.T) {
 	for _, want := range []string{
 		`data-nav="ws-open"`, // sidebar: Workspace → Open
 		`data-nav="ws-new"`,  // sidebar: Workspace → New
-		`data-nav="set-vcs"`, // sidebar: Settings → VCS Tracker
-		`data-nav="set-ai"`,  // sidebar: Settings → AI-Provider
+		`data-nav="set-vcs"`, // sidebar: Workspace → VCS Tracker (#227)
+		`data-nav="set-ai"`,  // sidebar: Workspace → AI-Provider (#227)
 		`data-nav="set-update"`,
 		`data-role="display-mode"`,  // Standard/Advanced control slot
 		`data-role="theme-toggle"`,  // dark/bright toggle slot
@@ -87,6 +88,37 @@ func TestIndexShell(t *testing.T) {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("index shell missing %q", want)
 		}
+	}
+	// Catalog move (#227): the two catalog entries render in the
+	// Workspace group beneath New, each keeping its count pill, and the
+	// Settings group no longer lists them. Screens, routes, nav
+	// identifiers, and the pills are unchanged; both stay
+	// Standard-visible (no advanced-only flag — they feed Standard
+	// creation). Presentation-only move, ADR-0031 semantics untouched.
+	wsStart := strings.Index(doc, `data-group="workspace"`)
+	setStart := strings.Index(doc, `data-group="settings"`)
+	if wsStart < 0 || setStart < 0 {
+		t.Fatalf("index shell missing a sidebar group (workspace at %d, settings at %d)", wsStart, setStart)
+	}
+	workspaceGroup := doc[wsStart:setStart]
+	settingsGroup := doc[setStart:]
+	for _, want := range []string{
+		`<button data-nav="set-vcs">VCS Tracker<span class="count" data-role="vcs-count"></span></button>`,
+		`<button data-nav="set-ai">AI-Provider<span class="count" data-role="ai-count"></span></button>`,
+	} {
+		if !strings.Contains(workspaceGroup, want) {
+			t.Errorf("Workspace group misses %q", want)
+		}
+		if strings.Contains(settingsGroup, want) {
+			t.Errorf("Settings group must not list %q", want)
+		}
+	}
+	// beneath New: both entries come after the New button in the group
+	newAt := strings.Index(workspaceGroup, `data-nav="ws-new"`)
+	vcsAt := strings.Index(workspaceGroup, `data-nav="set-vcs"`)
+	aiAt := strings.Index(workspaceGroup, `data-nav="set-ai"`)
+	if newAt < 0 || vcsAt < 0 || aiAt < 0 || !(newAt < vcsAt && vcsAt < aiAt) {
+		t.Errorf("catalog entries must sit beneath New in the Workspace group (new %d, vcs %d, ai %d)", newAt, vcsAt, aiAt)
 	}
 }
 

@@ -110,8 +110,8 @@ the update banner when an update is available.
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Workspace → Open**                     | Registered workspaces as cards (favorite workspaces pinned on top, sorted by last use with relative dates) with start buttons **Console / OpenCode / Web** (Console/OpenCode Advanced-only), gear, restart, stop, and dictation-sidecar access while running |
 | **Workspace → New**                      | Create a workspace (the wizard below)                                                                                                                                                                                                                        |
+| **Workspace → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                         |
 | **Settings → Workspace Settings**        | Per-workspace settings (toolchains, modes incl. HIL, VCS/AI provider, proxy toggle) with Standard/Advanced matrix rows, import, remove-from-list                                                                                                             |
-| **Settings → VCS Tracker / AI-Provider** | Reusable catalogs feeding the wizard and settings screens (token-free, per ADR-0031)                                                                                                                                                                         |
 | **Settings → Import Workspace**          | Register an existing sandbox workspace root (valid `sandbox_config.json` + `workspace/` worktree) — registry-only, nothing is copied                                                                                                                         |
 | **Settings → Images**                    | Image build (`● cached` / `○ not cached` on base and toolchain rows, `● built` on set, infra, and Legacy rows) and delete (`● in use` / `○ unused`, with sizes); per-row recipe editor (Advanced)                                                            |
 | **Settings → Containers**                | Container start/stop/delete (graceful pod-as-unit stop/delete — companions ride the pod — verified-gone registry flip; a missing set image offers Build now / Build later / Go back)                                                                         |
@@ -146,7 +146,7 @@ anything runs.
 
 The **AI provider** row offers `none` plus the
 AI-Provider catalog entries — a custom provider (name, OpenAI-compatible
-endpoint, token) is managed in Settings → AI-Provider, and the token you
+endpoint, token) is managed in Workspace → AI-Provider, and the token you
 type is written to `opencode.json` v2 and `.opencode_data/credentials/`
 (see ADR-0022/0025). Replacing existing credentials is a Workspace
 Settings flow.

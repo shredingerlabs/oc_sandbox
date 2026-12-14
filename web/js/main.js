@@ -23,8 +23,8 @@
     "ws-new":        ["Workspace", "New Workspace"],
     "set-ws":        ["Workspace › Settings", "Workspace Settings"],
     "set-proxy":     ["Workspace › Settings", "Proxy"],
-    "set-vcs":       ["Workspace › Settings", "VCS Tracker"],
-    "set-ai":        ["Workspace › Settings", "AI-Provider"],
+    "set-vcs":       ["Workspace", "VCS Tracker"],
+    "set-ai":        ["Workspace", "AI-Provider"],
     "set-import":    ["Workspace › Settings", "Import Workspace"],
     "set-config":    ["Workspace › Settings", "Export / Restore Config"],
     "set-images":    ["Workspace › Settings", "Images"],
@@ -127,8 +127,9 @@
         htmx.ajax("GET", base + "workspaces/new", { target: '[data-role="screen"]', swap: "innerHTML" });
         return;
       }
-      // Catalog screens (#155, split per the menu): Settings → VCS
-      // Tracker and AI-Provider each load their own fragment now.
+      // Catalog screens (#155, split per the menu; #227: Workspace group
+      // beneath New): VCS Tracker and AI-Provider each load their own
+      // fragment now.
       if (nav === "set-vcs" && window.htmx) {
         htmx.ajax("GET", base + "catalogs/trackers", { target: '[data-role="screen"]', swap: "innerHTML" });
         return;
