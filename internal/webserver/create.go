@@ -239,7 +239,7 @@ type wizardForm struct {
 
 	StartOption string
 	Proxy       bool
-	SearchMode  string
+	SearchMode  string // the §6 search preset rides the absent field (#228); #231 re-keys it to the Add Ons toggles
 	Offline     bool
 	CBMUI       bool
 	HIL         bool

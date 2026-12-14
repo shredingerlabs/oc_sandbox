@@ -14,7 +14,7 @@ import "github.com/shredingerlabs/oc-sandbox/internal/config"
 // rows hide in Standard and show in Advanced, the rest show in both.
 type Row struct {
 	Screen       string // stable screen identity, e.g. "ws-settings"
-	Key          string // stable row identity, e.g. "search_mode"
+	Key          string // stable row identity, e.g. "proxy"
 	Label        string // UI wording of the row
 	AdvancedOnly bool   // hidden in Standard, revealed in Advanced
 }

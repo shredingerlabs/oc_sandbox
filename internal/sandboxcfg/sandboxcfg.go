@@ -235,8 +235,10 @@ func ExpandBundle(toolchainsRoot, name string) (ids []string, ok bool) {
 // Create writes the initial payload: the toolchain selection as the
 // first entry (the materialized new-world shape — container_edition is
 // never written back, spec §10), all setup flags false, cbm_* true,
-// workspace_source "empty", repo_url "", search_mode per the wizard's
-// Search row (empty → websearch).
+// workspace_source "empty", repo_url "", search_mode per the wizard
+// payload's preset (empty → websearch; the retired Search row's Add Ons
+// replacement rides #231, until then the preset travels the absent
+// field).
 func Create(home, path string, toolchains []string, modes []string, startOption, aiProvider, searchMode string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
