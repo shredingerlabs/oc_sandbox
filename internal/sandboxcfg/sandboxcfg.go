@@ -235,20 +235,19 @@ func ExpandBundle(toolchainsRoot, name string) (ids []string, ok bool) {
 // Create writes the initial payload: the toolchain selection as the
 // first entry (the materialized new-world shape — container_edition is
 // never written back, spec §10), all setup flags false, cbm_* true,
-// workspace_source "empty", repo_url "", search_mode per the wizard
-// payload's preset (empty → websearch; the retired Search row's Add Ons
-// replacement rides #231, until then the preset travels the absent
-// field).
-func Create(home, path string, toolchains []string, modes []string, startOption, aiProvider, searchMode string) error {
+// workspace_source "empty", repo_url "", the three add-on booleans
+// beside use_stt (ADR 0049: the wizard's §6 preset — OpenCode Websearch
+// off, SearXNG on, Context7 on — recorded regardless of the display
+// mode, the hidden presets riding hidden fields), and a derived
+// search_mode for the legacy consumers (the same migration shim
+// Rewrite writes — #233 removes both).
+func Create(home, path string, toolchains []string, modes []string, startOption, aiProvider string, websearch, searxng, context7 bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	modeVals := []any{}
 	for _, m := range modes {
 		modeVals = append(modeVals, m)
-	}
-	if searchMode == "" {
-		searchMode = SearchWebsearch
 	}
 	doc := &jsonfmt.Doc{Entries: []jsonfmt.Entry{
 		{Key: "toolchains", Val: idVals(toolchains)},
@@ -259,7 +258,11 @@ func Create(home, path string, toolchains []string, modes []string, startOption,
 		{Key: "ai_provider", Val: aiProvider},
 		{Key: "workspace_source", Val: "empty"},
 		{Key: "repo_url", Val: ""},
-		{Key: "search_mode", Val: searchMode},
+		{Key: "search_mode", Val: deriveSearchMode(websearch, searxng)},
+		// The Add Ons toggles recorded at creation (ADR 0049).
+		{Key: "use_websearch", Val: websearch},
+		{Key: "use_searxng", Val: searxng},
+		{Key: "use_context7", Val: context7},
 		// Dictation records OFF at creation (ADR-0036 amendment: the
 		// oc-stt member costs ~≤1.5 GB RAM — the switch, Standard-visible
 		// now, opts workspaces in explicitly).

@@ -13,7 +13,9 @@ import (
 
 // Golden for the materialized create payload (spec toolchain-sets §10):
 // toolchains is the first entry, container_edition is gone, the rest
-// matches the bash-era shape (ADR 0026 search_mode default included).
+// matches the bash-era shape plus the add-on booleans recorded at
+// creation (ADR 0049 — the §6 preset mapped onto the toggles; the
+// search_mode entry is the derived shim write, #233 removes it).
 const goldenCreate = `{
   "toolchains": [
     "cpp",
@@ -31,6 +33,9 @@ const goldenCreate = `{
   "workspace_source": "empty",
   "repo_url": "",
   "search_mode": "websearch",
+  "use_websearch": true,
+  "use_searxng": false,
+  "use_context7": true,
   "use_stt": false,
   "setup_clone_complete": false,
   "setup_cbm_complete": false,
@@ -83,7 +88,7 @@ func read(t *testing.T, path string) string {
 
 func TestCreateMatchesBashGolden(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, cfgPath); got != goldenCreate {
@@ -93,14 +98,8 @@ func TestCreateMatchesBashGolden(t *testing.T) {
 
 func TestSearchModeDefaultsAndRoundTrip(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	// Create with an empty search mode records the default explicitly.
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", ""); err != nil {
-		t.Fatal(err)
-	}
-	if c, err := readWithManifest(t, cfgPath); err != nil || c.SearchMode != SearchWebsearch {
-		t.Fatalf("empty Create search mode must read as websearch: %q err %v", c.SearchMode, err)
-	}
-	// A legacy config without the key reads as websearch.
+	// The bash fallback semantics keep working: a legacy config without
+	// the key reads as websearch.
 	legacy := filepath.Join(t.TempDir(), "legacy.json")
 	if err := os.WriteFile(legacy, []byte("{\"container_edition\": \"web\"}"), 0o644); err != nil {
 		t.Fatal(err)
@@ -108,18 +107,19 @@ func TestSearchModeDefaultsAndRoundTrip(t *testing.T) {
 	if c, err := readWithManifest(t, legacy); err != nil || c.SearchMode != SearchWebsearch {
 		t.Fatalf("absent search_mode must read as websearch: %q err %v", c.SearchMode, err)
 	}
-	// SearXNG round-trips.
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", SearchSearxng); err != nil {
+	// Creation writes the booleans plus the derived search_mode shim
+	// (the §6-preset shape reads back as searxng).
+	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", false, true, true); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := readWithManifest(t, cfgPath); err != nil || c.SearchMode != SearchSearxng {
-		t.Fatalf("searxng did not read back: %q err %v", c.SearchMode, err)
+		t.Fatalf("searxng preset did not read back: %q err %v", c.SearchMode, err)
 	}
 }
 
 func TestReadFallbacksForAbsentFields(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	c, err := readWithManifest(t, cfgPath)
@@ -233,7 +233,7 @@ func boolLit(b bool) string {
 
 func TestPatchStringAppendsNewKeyAtEndAndKeepsOrder(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []struct{ field, val string }{
@@ -275,7 +275,7 @@ func TestPatchStringAppendsNewKeyAtEndAndKeepsOrder(t *testing.T) {
 // pre-feature workspaces without the key read OFF too.
 func TestUseSttCreateOffAbsentOff(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := readWithManifest(t, cfgPath); err != nil || c.UseStt {
@@ -292,7 +292,7 @@ func TestUseSttCreateOffAbsentOff(t *testing.T) {
 
 func TestPatchBoolWritesLowercaseTrue(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "console", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := PatchBool(home, cfgPath, "setup_clone_complete", true); err != nil {
@@ -313,7 +313,7 @@ func TestPatchBoolWritesLowercaseTrue(t *testing.T) {
 
 func TestRewriteIsOneAtomicWrite(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := PatchString(home, cfgPath, "workspace_source", "cloned"); err != nil {
@@ -385,7 +385,7 @@ func TestRewriteIsOneAtomicWrite(t *testing.T) {
 // (creation-time seeding, ADR 0027) is ever touched or removed by it.
 func TestRewriteKeepsPKMKindAndSeedUntouched(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, nil, []string{"skills"}, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, nil, []string{"skills"}, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := PatchString(home, cfgPath, "workspace_kind", "pkm"); err != nil {
@@ -620,7 +620,7 @@ func TestStoredToolchainsRead(t *testing.T) {
 // back.
 func TestCreateMaterializesToolchains(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, []string{"rust", "cpp", "java", "go"}, []string{"offline"}, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, cfgPath)
@@ -643,7 +643,7 @@ func TestCreateMaterializesToolchains(t *testing.T) {
 // toolchains array, still the new world.
 func TestCreateEmptyToolchains(t *testing.T) {
 	home, cfgPath := setupProject(t)
-	if err := Create(home, cfgPath, nil, nil, "opencode", "none", SearchWebsearch); err != nil {
+	if err := Create(home, cfgPath, nil, nil, "opencode", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	got := read(t, cfgPath)

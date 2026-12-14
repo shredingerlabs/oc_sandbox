@@ -248,7 +248,6 @@ type wizardForm struct {
 
 	StartOption string
 	Proxy       bool
-	SearchMode  string // the §6 search preset rides the absent field (#228); #231 re-keys it to the Add Ons toggles
 	Offline     bool
 	CBMUI       bool
 	HIL         bool
@@ -599,14 +598,16 @@ func (s *Server) renderConfirm(w http.ResponseWriter, r *http.Request, f wizardF
 		lines = append(lines, "agent: chat")
 	}
 	lines = append(lines,
-		"search: "+f.SearchMode,
+		// The Add Ons line (#231, ADR 0049): all four switches' on/off
+		// state on one line — the separate search/dictation lines retired.
+		"add-ons: dictation "+onOff(f.STT)+", OpenCode Websearch "+onOff(f.UseWebsearch)+
+			", SearXNG "+onOff(f.UseSearxng)+", Context7 "+onOff(f.UseContext7),
 		// the mode presets, always shown — proxy/stt ride images to
 		// build, HIL rides hardware access; confirmed knowingly
 		"proxy: "+onOff(f.Proxy),
 		"offline: "+onOff(f.Offline),
 		"CBM-UI: "+onOff(f.CBMUI),
 		"HIL: "+onOff(f.HIL),
-		"dictation: "+onOff(f.STT),
 		"VCS tracking: "+s.wizardVCSTracking(f),
 	)
 	if p, ok := s.wizardProvider(f.Provider); ok {
@@ -687,15 +688,24 @@ func (s *Server) parseWizardForm(r *http.Request) wizardForm {
 		f.StartOption = "web" // §6 preset — presets, not pinning
 	}
 	f.Proxy = r.PostFormValue("proxy") == "yes"
-	f.SearchMode = r.PostFormValue("search_mode")
-	if f.SearchMode == "" {
-		f.SearchMode = "searxng" // §6 preset
-	}
 	f.Offline = r.PostFormValue("offline") == "on"
 	f.CBMUI = r.PostFormValue("cbm_ui") == "on"
 	f.HIL = r.PostFormValue("hil") == "on"
 	f.STT = r.PostFormValue("use_stt") == "on" // absent (fieldless post) keeps the OFF default
 	f.STTPresent = r.PostFormValue("use_stt_present") == "1"
+	// The Add Ons toggles (#231, ADR 0049): a rendered Advanced switch
+	// posts over the §6 preset (each rides its per-toggle sentinel); an
+	// absent member keeps the preset — the hidden presets ride hidden
+	// fields in Standard (presets, not pinning).
+	if r.PostFormValue("use_websearch_present") == "1" {
+		f.UseWebsearch = r.PostFormValue("use_websearch") == "on"
+	}
+	if r.PostFormValue("use_searxng_present") == "1" {
+		f.UseSearxng = r.PostFormValue("use_searxng") == "on"
+	}
+	if r.PostFormValue("use_context7_present") == "1" {
+		f.UseContext7 = r.PostFormValue("use_context7") == "on"
+	}
 	return f
 }
 
@@ -738,7 +748,7 @@ func (s *Server) validateWizard(r *http.Request, f wizardForm) string {
 	if _, err := reg.ByPath(s.wizardRoot(f.Name)); err == nil {
 		return "Duplicate workspace path — choose a unique location."
 	}
-	if f.SearchMode == "searxng" && (f.Proxy || f.Offline) {
+	if f.UseSearxng && (f.Proxy || f.Offline) {
 		return "SearXNG needs network — it excludes the proxy and offline mode."
 	}
 	if f.Offline && f.CBMUI {
@@ -793,11 +803,16 @@ type createChain struct {
 	providerToken    string
 	providerID       string
 
-	modes  []string
-	start  string
-	search string
-	proxy  bool
-	stt    bool // the dictation preset (use_stt, NOT a container mode)
+	modes []string
+	start string
+	proxy bool
+	// websearch/searxng/context7 are the recorded Add Ons toggles
+	// (ADR 0049, #231): the parsed values — an absent member carries
+	// the §6 preset (the hidden presets ride hidden fields).
+	websearch bool
+	searxng   bool
+	context7  bool
+	stt       bool // the dictation preset (use_stt, NOT a container mode)
 	// sttPresent carries the wizard row's rendered sentinel (D9): the
 	// patch writes use_stt only when the row rendered, so a fieldless
 	// post keeps the Create default (OFF since the ADR-0036 amendment).
@@ -821,8 +836,10 @@ func (s *Server) newCreateChain(r *http.Request, f wizardForm) *createChain {
 		providerToken: r.PostFormValue("provider_token"),
 		modes:         wizardModes(f),
 		start:         f.StartOption,
-		search:        f.SearchMode,
 		proxy:         f.Proxy,
+		websearch:     f.UseWebsearch,
+		searxng:       f.UseSearxng,
+		context7:      f.UseContext7,
 		stt:           f.STT,
 		sttPresent:    f.STTPresent,
 	}
@@ -937,7 +954,8 @@ func (c *createChain) runSteps(s *Server, emit func(string)) error {
 	}
 	// The create payload is the posted, validated selection itself —
 	// materialized as the sorted id list (spec §10, ADR 0042).
-	if err := sandboxcfg.Create(s.opts.Home, cfgPath, c.toolchains, c.modes, c.start, providerID, c.search); err != nil {
+	if err := sandboxcfg.Create(s.opts.Home, cfgPath, c.toolchains, c.modes, c.start, providerID,
+		c.websearch, c.searxng, c.context7); err != nil {
 		return fail("sandbox_config.json could not be created: " + err.Error())
 	}
 	if err := c.patchConfig(s, s.opts.Home, cfgPath); err != nil {
