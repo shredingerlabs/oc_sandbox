@@ -102,7 +102,7 @@ func TestPresetsNotPinningModeSwitchNeverTouchesWorkspaceConfig(t *testing.T) {
 	}
 	// A workspace as an Advanced user left it: Standard-hidden options
 	// edited off their presets (searxng search, proxy on).
-	if err := sandboxcfg.Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "web", "", sandboxcfg.SearchSearxng); err != nil {
+	if err := sandboxcfg.Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, nil, "web", "", false, true, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := sandboxcfg.PatchBool(home, cfgPath, "use_proxy", true); err != nil {

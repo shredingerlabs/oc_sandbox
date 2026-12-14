@@ -86,7 +86,7 @@ func fixture(t *testing.T, source string) (home, root string, reg *registry.Regi
 		t.Fatal(err)
 	}
 	cfgPath := sandboxcfg.Path(root)
-	if err := sandboxcfg.Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, []string{"offline"}, "console", "none", sandboxcfg.SearchWebsearch); err != nil {
+	if err := sandboxcfg.Create(home, cfgPath, []string{"cpp", "go", "java", "rust"}, []string{"offline"}, "console", "none", true, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := sandboxcfg.PatchString(home, cfgPath, "workspace_source", source); err != nil {

@@ -58,6 +58,7 @@ const wizardBundleDefault = "swdev"
 // payload (field names, defaults, hidden round-trip) keeps the previous
 // contract minus the removed inline-new rows.
 var wizardTemplate = template.Must(template.New("wizard").
+	Funcs(template.FuncMap{"vis": visRowFor}).
 	Funcs(iconFuncs).
 	Parse(`
 {{define "wizard"}}
@@ -155,11 +156,18 @@ var wizardTemplate = template.Must(template.New("wizard").
       </span>
       <div class="sub">start.sh flags — apply on next start (presets, not pinning: the stored config stays the truth).</div>
     </div>
-    <div class="row" data-row="stt">
-      <span class="label">Dictation</span>
-      <label class="switch"><input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>
-      <div class="sub">local speech-to-text member — applies on next start</div>
+    {{if or (vis .Mode "stt") (vis .Mode "websearch") (vis .Mode "searxng") (vis .Mode "context7")}}
+    <div class="row" data-row="addons">
+      <span class="label">Add Ons</span>
+      <span class="swgroup">
+        {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
+        {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
+        {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
+        {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
+      </span>
+      <div class="sub">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode. Applies on next start.</div>
     </div>
+    {{end}}
     <div class="row hint" data-row="presets">{{.PresetsHint}}</div>
 
     </fieldset>
@@ -212,6 +220,7 @@ type wizardUnit struct {
 type wizardForm struct {
 	P     string // tokenized path prefix
 	Error string
+	Mode  string // display mode (the Add Ons row's per-member visibility)
 
 	FromRepo bool
 	RepoURL  string
@@ -239,12 +248,19 @@ type wizardForm struct {
 
 	StartOption string
 	Proxy       bool
-	SearchMode  string // the §6 search preset rides the absent field (#228); #231 re-keys it to the Add Ons toggles
 	Offline     bool
 	CBMUI       bool
 	HIL         bool
 	STT         bool
 	STTPresent  bool // the row rendered (use_stt_present) — gates the patch
+
+	// The Add Ons toggles (ADR 0049, #231): the §6 creation preset —
+	// OpenCode Websearch off, SearXNG on, Context7 on — defaults each
+	// absent field; a rendered Advanced switch posts its own value over
+	// the default (each rides its per-toggle presence sentinel).
+	UseWebsearch bool
+	UseSearxng   bool
+	UseContext7  bool
 
 	Trackers    []catalogs.Tracker
 	Providers   []catalogs.Provider
@@ -271,17 +287,20 @@ type formFields []formField
 
 // wizardDefaults returns the §6 preset state the wizard opens with:
 // agent code, the swdev bundle preselected, start web, proxy off,
-// searxng, offline / CBM-UI off. HIL presets on iff the selection
-// carries a hardware unit (client-side preset — the checkbox posts the
-// preset).
+// OpenCode Websearch off, SearXNG on, Context7 on (the §6 preset mapped
+// onto the Add Ons toggles, ADR 0049), offline / CBM-UI off. HIL
+// presets on iff the selection carries a hardware unit (client-side
+// preset — the checkbox posts the preset).
 func wizardDefaults() wizardForm {
 	return wizardForm{
-		Agent:       "code",
-		VCS:         "none",
-		Provider:    "none",
-		StartOption: "web",
-		SearchMode:  "searxng",
-		STT:         false, // dictation default OFF (ADR-0036 amendment; the sandboxcfg.Create default)
+		Agent:        "code",
+		VCS:          "none",
+		Provider:     "none",
+		StartOption:  "web",
+		UseSearxng:   true,  // §6 preset: SearXNG stays the recorded default
+		UseContext7:  true,  // §6 preset: Context7 is an opt-out, default ON
+		UseWebsearch: false, // §6 preset: the built-in stays off
+		STT:          false, // dictation default OFF (ADR-0036 amendment; the sandboxcfg.Create default)
 	}
 }
 
@@ -297,6 +316,7 @@ func (s *Server) handleNewWorkspaceGET(w http.ResponseWriter, r *http.Request) {
 // (ADR-0038) never reach the pick list.
 func (s *Server) renderWizard(w http.ResponseWriter, f wizardForm) {
 	cat := s.wizardCatalog()
+	f.Mode = s.displayMode()
 	wizardResolveSelection(&f, cat)
 	s.fillWizardSelection(&f, cat)
 	if f.Agent != "pkm" { // pkm pins the set — the build-plan row hides
@@ -578,14 +598,16 @@ func (s *Server) renderConfirm(w http.ResponseWriter, r *http.Request, f wizardF
 		lines = append(lines, "agent: chat")
 	}
 	lines = append(lines,
-		"search: "+f.SearchMode,
+		// The Add Ons line (#231, ADR 0049): all four switches' on/off
+		// state on one line — the separate search/dictation lines retired.
+		"add-ons: dictation "+onOff(f.STT)+", OpenCode Websearch "+onOff(f.UseWebsearch)+
+			", SearXNG "+onOff(f.UseSearxng)+", Context7 "+onOff(f.UseContext7),
 		// the mode presets, always shown — proxy/stt ride images to
 		// build, HIL rides hardware access; confirmed knowingly
 		"proxy: "+onOff(f.Proxy),
 		"offline: "+onOff(f.Offline),
 		"CBM-UI: "+onOff(f.CBMUI),
 		"HIL: "+onOff(f.HIL),
-		"dictation: "+onOff(f.STT),
 		"VCS tracking: "+s.wizardVCSTracking(f),
 	)
 	if p, ok := s.wizardProvider(f.Provider); ok {
@@ -666,15 +688,24 @@ func (s *Server) parseWizardForm(r *http.Request) wizardForm {
 		f.StartOption = "web" // §6 preset — presets, not pinning
 	}
 	f.Proxy = r.PostFormValue("proxy") == "yes"
-	f.SearchMode = r.PostFormValue("search_mode")
-	if f.SearchMode == "" {
-		f.SearchMode = "searxng" // §6 preset
-	}
 	f.Offline = r.PostFormValue("offline") == "on"
 	f.CBMUI = r.PostFormValue("cbm_ui") == "on"
 	f.HIL = r.PostFormValue("hil") == "on"
 	f.STT = r.PostFormValue("use_stt") == "on" // absent (fieldless post) keeps the OFF default
 	f.STTPresent = r.PostFormValue("use_stt_present") == "1"
+	// The Add Ons toggles (#231, ADR 0049): a rendered Advanced switch
+	// posts over the §6 preset (each rides its per-toggle sentinel); an
+	// absent member keeps the preset — the hidden presets ride hidden
+	// fields in Standard (presets, not pinning).
+	if r.PostFormValue("use_websearch_present") == "1" {
+		f.UseWebsearch = r.PostFormValue("use_websearch") == "on"
+	}
+	if r.PostFormValue("use_searxng_present") == "1" {
+		f.UseSearxng = r.PostFormValue("use_searxng") == "on"
+	}
+	if r.PostFormValue("use_context7_present") == "1" {
+		f.UseContext7 = r.PostFormValue("use_context7") == "on"
+	}
 	return f
 }
 
@@ -717,7 +748,7 @@ func (s *Server) validateWizard(r *http.Request, f wizardForm) string {
 	if _, err := reg.ByPath(s.wizardRoot(f.Name)); err == nil {
 		return "Duplicate workspace path — choose a unique location."
 	}
-	if f.SearchMode == "searxng" && (f.Proxy || f.Offline) {
+	if f.UseSearxng && (f.Proxy || f.Offline) {
 		return "SearXNG needs network — it excludes the proxy and offline mode."
 	}
 	if f.Offline && f.CBMUI {
@@ -772,11 +803,16 @@ type createChain struct {
 	providerToken    string
 	providerID       string
 
-	modes  []string
-	start  string
-	search string
-	proxy  bool
-	stt    bool // the dictation preset (use_stt, NOT a container mode)
+	modes []string
+	start string
+	proxy bool
+	// websearch/searxng/context7 are the recorded Add Ons toggles
+	// (ADR 0049, #231): the parsed values — an absent member carries
+	// the §6 preset (the hidden presets ride hidden fields).
+	websearch bool
+	searxng   bool
+	context7  bool
+	stt       bool // the dictation preset (use_stt, NOT a container mode)
 	// sttPresent carries the wizard row's rendered sentinel (D9): the
 	// patch writes use_stt only when the row rendered, so a fieldless
 	// post keeps the Create default (OFF since the ADR-0036 amendment).
@@ -800,8 +836,10 @@ func (s *Server) newCreateChain(r *http.Request, f wizardForm) *createChain {
 		providerToken: r.PostFormValue("provider_token"),
 		modes:         wizardModes(f),
 		start:         f.StartOption,
-		search:        f.SearchMode,
 		proxy:         f.Proxy,
+		websearch:     f.UseWebsearch,
+		searxng:       f.UseSearxng,
+		context7:      f.UseContext7,
 		stt:           f.STT,
 		sttPresent:    f.STTPresent,
 	}
@@ -916,7 +954,8 @@ func (c *createChain) runSteps(s *Server, emit func(string)) error {
 	}
 	// The create payload is the posted, validated selection itself —
 	// materialized as the sorted id list (spec §10, ADR 0042).
-	if err := sandboxcfg.Create(s.opts.Home, cfgPath, c.toolchains, c.modes, c.start, providerID, c.search); err != nil {
+	if err := sandboxcfg.Create(s.opts.Home, cfgPath, c.toolchains, c.modes, c.start, providerID,
+		c.websearch, c.searxng, c.context7); err != nil {
 		return fail("sandbox_config.json could not be created: " + err.Error())
 	}
 	if err := c.patchConfig(s, s.opts.Home, cfgPath); err != nil {

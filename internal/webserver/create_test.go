@@ -16,6 +16,7 @@ import (
 	"github.com/shredingerlabs/oc-sandbox/internal/catalogs"
 	"github.com/shredingerlabs/oc-sandbox/internal/cmdrun"
 	"github.com/shredingerlabs/oc-sandbox/internal/config"
+	"github.com/shredingerlabs/oc-sandbox/internal/openworkspace"
 	"github.com/shredingerlabs/oc-sandbox/internal/registry"
 	"github.com/shredingerlabs/oc-sandbox/internal/sandboxcfg"
 )
@@ -225,6 +226,9 @@ func (f createFixture) seedCatalog(t *testing.T) {
 
 // blankForm is the minimal create payload (image exists): the §6 preset
 // selection — the swdev bundle's members as the toolchain multi-select.
+// The Add Ons toggles are absent: their hidden-field defaults carry the
+// §6 search/Context7 preset (OpenCode Websearch off, SearXNG on,
+// Context7 on), dictation rides its D9 patch semantics.
 func (f createFixture) blankForm() url.Values {
 	return url.Values{
 		"source":       {"blank"},
@@ -234,7 +238,6 @@ func (f createFixture) blankForm() url.Values {
 		"vcs":          {"none"},
 		"provider":     {"none"},
 		"start_option": {"web"},
-		"search_mode":  {"searxng"},
 		"proxy":        {"no"},
 	}
 }
@@ -300,25 +303,25 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 		`name="repo_url"`,              // From Repo URL input
 		`name="name"`,                  // workspace name row
 		`name="agent"`, `value="code"`, // Agent row, code default
-		`value="pkm"`,                       // pkm pins the set to base only
-		`data-role="wizard-bundle"`,         // the bundle row (today's Edition slot)
-		`data-bundle="swdev"`,               // the 9 bundles as chips …
-		`data-bundle="custom"`,              // … plus the Custom state
-		`data-role="wizard-units"`,          // the units multi-select
-		`name="toolchain"`,                  // checkbox per discovered unit
-		`name="units_present"`,              // the deactivation sentinel (empty-selection posts)
-		`data-role="units-count"`,           // "n of m selected" header
-		`name="vcs"`,                        // VCS-credential select
-		`name="vcs_token"`,                  // …with its token input inline (AI-Provider parity)
-		`name="provider"`,                   // AI-provider select
-		`name="provider_token"`,             // token input for the selected provider
-		`data-advanced-only`,                // #152 machinery: advanced-only rows marked
-		PresetsHint,                         // "presets, see Advanced" pointer
-		`Workspace › VCS Tracker`,           // the catalog pointer sub (entries are managed there, #227)
-		`data-row="stt"`,                       // ADR-0036 amendment: dictation owns a Standard-visible row
-		`name="use_stt" value="on"`,            // the dictation switch …
-		`name="use_stt_present"`,               // … with its deactivation sentinel
-		`data-row="modes" data-advanced-only`,  // proxy/offline/CBM-UI/HIL stay advanced-only
+		`value="pkm"`,                         // pkm pins the set to base only
+		`data-role="wizard-bundle"`,           // the bundle row (today's Edition slot)
+		`data-bundle="swdev"`,                 // the 9 bundles as chips …
+		`data-bundle="custom"`,                // … plus the Custom state
+		`data-role="wizard-units"`,            // the units multi-select
+		`name="toolchain"`,                    // checkbox per discovered unit
+		`name="units_present"`,                // the deactivation sentinel (empty-selection posts)
+		`data-role="units-count"`,             // "n of m selected" header
+		`name="vcs"`,                          // VCS-credential select
+		`name="vcs_token"`,                    // …with its token input inline (AI-Provider parity)
+		`name="provider"`,                     // AI-provider select
+		`name="provider_token"`,               // token input for the selected provider
+		`data-advanced-only`,                  // #152 machinery: advanced-only rows marked
+		PresetsHint,                           // "presets, see Advanced" pointer
+		`Workspace › VCS Tracker`,             // the catalog pointer sub (entries are managed there, #227)
+		`data-row="addons"`,                   // ADR-0036 amendment: the dictation switch lives in the Add Ons row (#231)
+		`name="use_stt" value="on"`,           // the dictation switch …
+		`name="use_stt_present"`,              // … with its deactivation sentinel
+		`data-row="modes" data-advanced-only`, // proxy/offline/CBM-UI/HIL stay advanced-only
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("wizard fragment misses %q", want)
@@ -345,6 +348,71 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 	for _, gone := range []string{`>New…</option>`, `>Add provider…</option>`, `name="vcs_kind"`, `name="provider_endpoint"`, `name="edition"`} {
 		if strings.Contains(doc, gone) {
 			t.Errorf("wizard must not carry the old edition row or inline catalog editing: found %q", gone)
+		}
+	}
+}
+
+// The Add Ons row (#231, ADR 0049): directly after Modes, the Modes
+// row's mixed visibility — in Standard the dictation switch alone
+// renders (the row renders when any member is visible); the retired
+// search_mode field never renders, its Add Ons replacement owns the
+// §6 search preset through the hidden-field defaults.
+func TestNewWorkspaceAddOnsRowStandard(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	resp, _ := http.Get(f.s.URL() + "workspaces/new")
+	doc := readAll(t, resp)
+	resp.Body.Close()
+	for _, want := range []string{
+		`data-row="addons"`,                       // the Add Ons row …
+		`name="use_stt" value="on"`,               // … dictation visible in Standard (ADR-0036)
+		`name="use_stt_present"`,                  // … with its deactivation sentinel
+		`OpenCode built-in — not available in Pi`, // the OpenCode Websearch hint (ADR 0049)
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("wizard Add Ons row misses %q:\n%s", want, doc)
+		}
+	}
+	for _, hidden := range []string{
+		`name="use_websearch"`, `name="use_searxng"`, `name="use_context7"`,
+		`name="search_mode"`, // the retired tri-state field never renders
+	} {
+		if strings.Contains(doc, hidden) {
+			t.Errorf("Standard wizard must hide %q (matrix §6):\n%s", hidden, doc)
+		}
+	}
+	// positioned directly after Modes (both settings surfaces, ADR 0049)
+	i, j := strings.Index(doc, `data-row="modes"`), strings.Index(doc, `data-row="addons"`)
+	if i < 0 || j < 0 || j < i {
+		t.Fatalf("Add Ons row must follow Modes (modes %d, addons %d)", i, j)
+	}
+}
+
+// Advanced reveals all four switches with the §6 preset states —
+// OpenCode Websearch off, SearXNG on, Context7 on, dictation off —
+// each with its deactivation sentinel.
+func TestNewWorkspaceAddOnsRowAdvanced(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	postForm(t, f.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
+	resp, _ := http.Get(f.s.URL() + "workspaces/new")
+	doc := readAll(t, resp)
+	resp.Body.Close()
+	for _, want := range []string{
+		`data-row="addons"`,
+		`>dictation<`, `name="use_stt" value="on"`, `name="use_stt_present"`,
+		`>OpenCode Websearch<`, `name="use_websearch" value="on"`, `name="use_websearch_present"`,
+		`>SearXNG<`, `name="use_searxng" value="on"`, `name="use_searxng_present"`,
+		`>Context7<`, `name="use_context7" value="on"`, `name="use_context7_present"`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("Advanced wizard Add Ons row misses %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, `name="use_websearch" value="on" checked`) {
+		t.Error("the §6 preset records OpenCode Websearch OFF — it must render unchecked")
+	}
+	for _, presetOn := range []string{"use_searxng", "use_context7"} {
+		if !strings.Contains(doc, `name="`+presetOn+`" value="on" checked`) {
+			t.Errorf("the §6 preset records %s ON — it must render checked:\n%s", presetOn, doc)
 		}
 	}
 }
@@ -638,7 +706,7 @@ func TestCreateChainSttPatchSemantics(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	sse := sseReader(t, f.s)
 	vals := f.blankForm()
-	vals.Set("search_mode", "websearch") // searxng+offline would refuse — not the point here
+	vals.Set("use_searxng_present", "1") // searxng+offline would refuse — not the point here
 	vals.Set("offline", "on")            // dictation next to offline stays silent (no refusal)
 	vals.Set("use_stt_present", "1")     // the row rendered, checkbox absent = unchecked
 	f.confirm(t, vals)
@@ -660,7 +728,7 @@ func TestCreateChainSttPatchSemantics(t *testing.T) {
 	f2 := newCreateFixture(t, imageExistsScript(true))
 	sse2 := sseReader(t, f2.s)
 	vals2 := f2.blankForm()
-	vals2.Set("search_mode", "websearch")
+	vals2.Set("use_searxng_present", "1")
 	vals2.Set("offline", "on")
 	vals2.Set("use_stt", "on")
 	vals2.Set("use_stt_present", "1")
@@ -675,6 +743,231 @@ func TestCreateChainSttPatchSemantics(t *testing.T) {
 	}
 	if !cfg2.UseStt {
 		t.Fatalf("checked wizard checkbox must write use_stt=true: %+v", cfg2)
+	}
+}
+
+// Creation records the Add Ons toggles (ADR 0049, #231): the §6 preset —
+// OpenCode Websearch off, SearXNG on, Context7 on — is recorded from
+// the hidden-field defaults in Standard (the hidden presets ride hidden
+// fields, the presets-not-pinning contract); an Advanced post records
+// the toggled values instead. Dictation keeps its D9 patch semantics
+// (unchanged, ADR-0036).
+func TestCreateChainRecordsAddOnToggles(t *testing.T) {
+	// Standard: a post without add-on fields records the §6 preset —
+	// materialized as the three booleans beside use_stt.
+	f := newCreateFixture(t, imageExistsScript(true))
+	sse := sseReader(t, f.s)
+	f.confirm(t, f.blankForm())
+	waitDone(t, sse)
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UseWebsearch || !cfg.UseSearxng || !cfg.UseContext7 {
+		t.Fatalf("Standard create must record the §6 preset (websearch off, searxng on, context7 on): %+v", cfg)
+	}
+	raw, err := os.ReadFile(sandboxcfg.Path(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"use_websearch": false`, `"use_searxng": true`, `"use_context7": true`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("created sandbox_config.json misses %q:\n%s", want, raw)
+		}
+	}
+
+	// Advanced: every switch unchecked records off — the per-toggle
+	// sentinel decides, not the checkbox.
+	f2 := newCreateFixture(t, imageExistsScript(true))
+	sse2 := sseReader(t, f2.s)
+	vals := f2.blankForm()
+	vals.Set("use_websearch_present", "1") // rendered, checkbox absent = unchecked
+	vals.Set("use_searxng_present", "1")
+	vals.Set("use_context7_present", "1")
+	f2.confirm(t, vals)
+	waitDone(t, sse2)
+	root2 := registry.CanonicalPath(f2.home + "/ws/demo")
+	cfg2, err := sandboxcfg.Read(sandboxcfg.Path(root2), tcRootOf(f2.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg2.UseWebsearch || cfg2.UseSearxng || cfg2.UseContext7 {
+		t.Fatalf("toggled-off Advanced post must record off: %+v", cfg2)
+	}
+
+	// Advanced: every switch checked records on.
+	f3 := newCreateFixture(t, imageExistsScript(true))
+	sse3 := sseReader(t, f3.s)
+	vals3 := f3.blankForm()
+	vals3.Set("use_websearch", "on")
+	vals3.Set("use_websearch_present", "1")
+	vals3.Set("use_searxng", "on")
+	vals3.Set("use_searxng_present", "1")
+	vals3.Set("use_context7", "on")
+	vals3.Set("use_context7_present", "1")
+	f3.confirm(t, vals3)
+	waitDone(t, sse3)
+	root3 := registry.CanonicalPath(f3.home + "/ws/demo")
+	cfg3, err := sandboxcfg.Read(sandboxcfg.Path(root3), tcRootOf(f3.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg3.UseWebsearch || !cfg3.UseSearxng || !cfg3.UseContext7 {
+		t.Fatalf("toggled-on Advanced post must record on: %+v", cfg3)
+	}
+}
+
+// The SearXNG toggle keeps the ADR-0026 exclusions at the wizard POST
+// (#231): a toggled-on SearXNG next to the proxy or offline mode is
+// refused with the settings screen's message; websearch-on + proxy and
+// both-off + proxy stay legal.
+func TestCreateValidationAddOnRefusals(t *testing.T) {
+	post := func(mut func(url.Values)) (string, createFixture) {
+		f := newCreateFixture(t, imageExistsScript(true))
+		vals := f.blankForm()
+		mut(vals)
+		resp := f.postForm(t, vals)
+		return readAll(t, resp), f
+	}
+	// refused: searxng toggled on with the proxy — nothing runs, no confirm
+	doc, f := post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_searxng", "on")
+		v.Set("use_searxng_present", "1")
+	})
+	if !strings.Contains(doc, "SearXNG needs network — it excludes the proxy and offline mode") {
+		t.Errorf("searxng+proxy post not refused:\n%s", doc)
+	}
+	if strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Error("a refused add-on combination must not reach the confirm popup")
+	}
+	for _, c := range f.fake.Calls {
+		if c.Name == "bash" {
+			t.Fatalf("no script may run on a refused payload: %v", c)
+		}
+	}
+	// refused: searxng toggled on with offline
+	doc, _ = post(func(v url.Values) {
+		v.Set("offline", "on")
+		v.Set("use_searxng", "on")
+		v.Set("use_searxng_present", "1")
+	})
+	if !strings.Contains(doc, "SearXNG needs network") {
+		t.Errorf("searxng+offline post not refused:\n%s", doc)
+	}
+	// legal: websearch toggled on with the proxy — the confirm renders
+	doc, _ = post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_websearch", "on")
+		v.Set("use_websearch_present", "1")
+		v.Set("use_searxng_present", "1") // unchecked → off
+	})
+	if !strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Errorf("websearch+proxy must be legal:\n%s", doc)
+	}
+	// legal: both search toggles off with the proxy
+	doc, _ = post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_searxng_present", "1") // unchecked → off
+	})
+	if !strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Errorf("no-search + proxy must be legal:\n%s", doc)
+	}
+}
+
+// The confirm round-trip and the Back re-render carry the Add Ons
+// toggles (#231): the popup's hidden fields repost the toggles' values
+// with their sentinels (an unchecked switch round-trips its sentinel
+// only), and the Back button re-renders the form with the entered
+// switch states — the wizard draft outlives the round-trip.
+func TestCreateConfirmAddOnsRoundTrip(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	postForm(t, f.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
+	vals := f.blankForm()
+	vals.Set("use_websearch", "on")
+	vals.Set("use_websearch_present", "1")
+	vals.Set("use_searxng_present", "1")  // unchecked → off
+	vals.Set("use_context7_present", "1") // unchecked → off
+	doc := readAll(t, f.postForm(t, vals))
+	for _, want := range []string{
+		`name="use_websearch" value="on"`,
+		`name="use_websearch_present" value="1"`,
+		`name="use_searxng_present" value="1"`, // the sentinel alone carries "off"
+		`name="use_context7_present" value="1"`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("confirm round-trip misses %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, `name="use_searxng" value="`) {
+		t.Errorf("an unchecked switch must round-trip only its sentinel:\n%s", doc)
+	}
+
+	// Back: the entered switch states re-render (draft restore).
+	vals.Set("confirm", "") // the popup's Back button posts confirm empty
+	form := readAll(t, f.postForm(t, vals))
+	for _, want := range []string{
+		`name="use_websearch" value="on" checked`,
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("Back re-render misses %q:\n%s", want, form)
+		}
+	}
+	for _, unchecked := range []string{"use_searxng", "use_context7"} {
+		if strings.Contains(form, `name="`+unchecked+`" value="on" checked`) {
+			t.Errorf("Back must restore %s unchecked:\n%s", unchecked, form)
+		}
+	}
+
+	// And the round-tripped payload confirms to the recorded toggles.
+	sse := sseReader(t, f.s)
+	vals.Set("confirm", "1")
+	resp := f.postForm(t, vals)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("confirm status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	waitDone(t, sse)
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.UseWebsearch || cfg.UseSearxng || cfg.UseContext7 {
+		t.Fatalf("the round-tripped toggles must record unchanged: %+v", cfg)
+	}
+}
+
+// The first start of a freshly created workspace runs exactly the
+// recorded toggles (#231): the stored §6 preset (OpenCode Websearch
+// off, SearXNG on) flows through the #229 flag builders onto every
+// start vector.
+func TestCreateFirstStartArgVector(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	sse := sseReader(t, f.s)
+	f.confirm(t, f.blankForm()) // Standard, fieldless add-ons → §6 preset recorded
+	waitDone(t, sse)
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UseWebsearch || !cfg.UseSearxng || !cfg.UseContext7 {
+		t.Fatalf("precondition: the recorded toggles = %+v", cfg)
+	}
+	got := openworkspace.StartArgs(root, cfg, "abc123def456", "web")
+	for _, want := range [][]string{{"--use_websearch", "off"}, {"--use_searxng", "on"}, {"--use_context7", "on"}} {
+		i := slices.Index(got, want[0])
+		if i < 0 || i+1 >= len(got) || got[i+1] != want[1] {
+			t.Errorf("first-start vector = %v, want %s %s", got, want[0], want[1])
+		}
+	}
+	if slices.Contains(got, "--search_mode") {
+		t.Errorf("the retired --search_mode flag must not ride the vector: %v", got)
+	}
+	if !slices.Contains(got, "--start_web") || got[len(got)-1] != "--detach" {
+		t.Errorf("first-start vector = %v, want the web variant ending --detach", got)
 	}
 }
 
@@ -832,6 +1125,8 @@ func TestCreateChainBuildSemantics(t *testing.T) {
 
 // A valid wizard payload (confirm round 1) renders the create-summary
 // confirmation (§9 carries the TUI confirm set 1:1) — no chain runs yet.
+// The add-ons line (#231, ADR 0049) lists all four switches' on/off
+// state in one line, replacing the separate search + dictation lines.
 func TestCreateConfirmSummary(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	resp := f.postForm(t, f.blankForm())
@@ -846,18 +1141,25 @@ func TestCreateConfirmSummary(t *testing.T) {
 		"name: demo",
 		"path: " + f.home + "/ws/demo",
 		"toolchains: cpp, go, java, rust",
-		"search: searxng",
-		"proxy: off",     // the mode presets, always shown (ADR-0036 amendment)
-		"offline: off",   // proxy/stt ride images, HIL rides hardware —
-		"CBM-UI: off",    // the user confirms them knowingly
+		"add-ons: dictation off, OpenCode Websearch off, SearXNG on, Context7 on", // the §6 preset, one line
+		"proxy: off",   // the mode presets, always shown (ADR-0036 amendment)
+		"offline: off", // proxy/stt ride images, HIL rides hardware —
+		"CBM-UI: off",  // the user confirms them knowingly
 		"HIL: off",
-		"dictation: off",
 		"VCS tracking: none",
 		"AI provider: none",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("confirm summary misses %q", want)
 		}
+	}
+	for _, gone := range []string{"search: ", "dictation: off,"} {
+		if strings.Contains(doc, gone) && !strings.Contains(doc, "add-ons: ") {
+			t.Errorf("confirm must carry the single add-ons line, found %q without it", gone)
+		}
+	}
+	if strings.Contains(doc, "search: ") {
+		t.Errorf("the retired search line must not render:\n%s", doc)
 	}
 	for _, c := range f.fake.Calls {
 		if c.Name == "bash" {
@@ -871,10 +1173,26 @@ func TestCreateConfirmSummary(t *testing.T) {
 	vals.Set("use_stt", "on")
 	vals.Set("use_stt_present", "1")
 	doc = readAll(t, f.postForm(t, vals))
-	for _, want := range []string{"HIL: on", "dictation: on", "proxy: off", "offline: off", "CBM-UI: off"} {
+	for _, want := range []string{
+		"HIL: on",
+		"add-ons: dictation on, OpenCode Websearch off, SearXNG on, Context7 on",
+		"proxy: off", "offline: off", "CBM-UI: off",
+	} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("confirm summary misses %q", want)
 		}
+	}
+
+	// An Advanced post with toggled values summarizes the toggles' own
+	// state (each rides its sentinel).
+	vals2 := f.blankForm()
+	vals2.Set("use_websearch", "on")
+	vals2.Set("use_websearch_present", "1")
+	vals2.Set("use_searxng_present", "1")  // unchecked → off
+	vals2.Set("use_context7_present", "1") // unchecked → off
+	doc = readAll(t, f.postForm(t, vals2))
+	if !strings.Contains(doc, "add-ons: dictation off, OpenCode Websearch on, SearXNG off, Context7 off") {
+		t.Errorf("toggled Advanced post must summarize the toggles' state:\n%s", doc)
 	}
 }
 
@@ -992,7 +1310,7 @@ func TestCreateValidationRefusals(t *testing.T) {
 		{"searxng+proxy", func(v url.Values) { v.Set("proxy", "yes") }, "SearXNG needs network"},
 		{"searxng+offline", func(v url.Values) { v.Set("offline", "on") }, "SearXNG needs network"},
 		{"offline+cbm_ui", func(v url.Values) {
-			v.Set("search_mode", "websearch")
+			v.Set("use_searxng_present", "1") // searxng off first — offline+cbm_ui refuses on its own
 			v.Set("offline", "on")
 			v.Set("cbm_ui", "on")
 		}, "mutually exclusive"},
