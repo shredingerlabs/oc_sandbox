@@ -9,18 +9,33 @@ import (
 
 // The start.sh argument vector the WebUI's start/adopt/restart chains
 // hand to the script (data-map §3): root, the toolchain selection
-// flags, container identity, stored modes, toggles, search mode,
-// --detach last.
+// flags, container identity, stored modes, toggles, the two search
+// toggles (ADR 0049), --detach last.
 func TestStartArgsVectorFromStoredFields(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, LegacyEdition: "base",
-		ContainerModes: []string{"skills"}, UseProxy: true, UseStt: true, SearchMode: "websearch"}
+		ContainerModes: []string{"skills"}, UseProxy: true, UseStt: true, UseWebsearch: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "console")
 	want := []string{
 		"/home/u/workspaces/alpha", "--edition", "base", "--container-id", "abc123def456",
-		"--skills", "--use_proxy", "--use_stt", "--search_mode", "websearch", "--detach",
+		"--skills", "--use_proxy", "--use_stt",
+		"--use_websearch", "on", "--use_searxng", "off", "--detach",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("StartArgs = %v, want %v", got, want)
+	}
+}
+
+// Parallel search (#229): both search toggles on emit both on|off
+// values — the infra follows the switches, not a derived mode.
+func TestStartArgsEmitsBothSearchToggles(t *testing.T) {
+	cfg := sandboxcfg.Config{Resolved: true, LegacyEdition: "base",
+		UseWebsearch: true, UseSearxng: true}
+	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "console")
+	for _, want := range [][]string{{"--use_websearch", "on"}, {"--use_searxng", "on"}} {
+		i := slices.Index(got, want[0])
+		if i < 0 || i+1 >= len(got) || got[i+1] != want[1] {
+			t.Errorf("StartArgs = %v, want %s %s", got, want[0], want[1])
+		}
 	}
 }
 
@@ -29,11 +44,11 @@ func TestStartArgsVectorFromStoredFields(t *testing.T) {
 func TestStartArgsEmitsSortedToolchains(t *testing.T) {
 	cfg := sandboxcfg.Config{Resolved: true, ToolchainsStored: true,
 		Toolchains: []string{"go", "cpp", "playwright"},
-		SearchMode: "websearch"}
+		UseWebsearch: true}
 	got := StartArgs("/home/u/workspaces/alpha", cfg, "abc123def456", "web")
 	want := []string{
 		"/home/u/workspaces/alpha", "--toolchains", "cpp,go,playwright", "--container-id", "abc123def456",
-		"--search_mode", "websearch", "--start_web", "--detach",
+		"--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("StartArgs = %v, want %v", got, want)
@@ -79,25 +94,28 @@ func TestValidModesRejectsOfflineWithCBM(t *testing.T) {
 }
 
 // SearXNG with the squid proxy or with offline is the ADR-0026
-// combination start.sh hard-exits on.
+// combination start.sh hard-exits on; the toggle shape (ADR 0049)
+// reads the effective SearXNG boolean, not a mode — websearch (even
+// with both toggles on) and proxy are legal together.
 func TestValidSearchCombinationRejectsProxyAndOfflineSearxng(t *testing.T) {
-	if ValidSearchCombination(sandboxcfg.SearchSearxng, nil, true) {
+	if ValidSearchCombination(true, nil, true) {
 		t.Error("searxng + proxy accepted")
 	}
-	if ValidSearchCombination(sandboxcfg.SearchSearxng, []string{"offline"}, false) {
+	if ValidSearchCombination(true, []string{"offline"}, false) {
 		t.Error("searxng + offline accepted")
 	}
 	for _, ok := range []struct {
-		mode  string
-		modes []string
-		proxy bool
+		searxng bool
+		modes   []string
+		proxy   bool
 	}{
-		{sandboxcfg.SearchSearxng, nil, false},
-		{sandboxcfg.SearchWebsearch, nil, true},
-		{sandboxcfg.SearchNone, []string{"offline"}, true},
+		{true, nil, false},
+		{false, nil, true},
+		{false, []string{"offline"}, true},
+		{false, []string{"offline"}, false},
 	} {
-		if !ValidSearchCombination(ok.mode, ok.modes, ok.proxy) {
-			t.Errorf("ValidSearchCombination(%q, %v, %v) refused", ok.mode, ok.modes, ok.proxy)
+		if !ValidSearchCombination(ok.searxng, ok.modes, ok.proxy) {
+			t.Errorf("ValidSearchCombination(%v, %v, %v) refused", ok.searxng, ok.modes, ok.proxy)
 		}
 	}
 }

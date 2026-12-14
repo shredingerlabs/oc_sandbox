@@ -13,11 +13,11 @@ import (
 // StartArgs rebuilds the start.sh argument vector from the stored config
 // (data-map §3, bash start_container): the workspace root, then the
 // toolchain-selection flags (SelectionFlags), --container-id, one
-// --<mode> flag per stored mode, --use_proxy, --use_stt, --search_mode
-// <m>, --start_web for the web start option (starts detached, so
-// --start_opencode and the foreground --start_web env path never fire),
-// and --detach last. startOption is the caller's access variant (the
-// stored start_option is retired — ADR-0033).
+// --<mode> flag per stored mode, --use_proxy, --use_stt, the two search
+// toggles (SearchFlags, ADR 0049), --start_web for the web start option
+// (starts detached, so --start_opencode and the foreground --start_web
+// env path never fire), and --detach last. startOption is the caller's
+// access variant (the stored start_option is retired — ADR-0033).
 func StartArgs(projectPath string, cfg sandboxcfg.Config, containerID string, startOption string) []string {
 	args := append([]string{projectPath}, SelectionFlags(cfg)...)
 	args = append(args, "--container-id", containerID)
@@ -30,11 +30,28 @@ func StartArgs(projectPath string, cfg sandboxcfg.Config, containerID string, st
 	if cfg.UseStt {
 		args = append(args, "--use_stt")
 	}
-	args = append(args, "--search_mode", cfg.SearchMode)
+	args = append(args, SearchFlags(cfg.UseWebsearch, cfg.UseSearxng)...)
 	if startOption == "web" {
 		args = append(args, "--start_web")
 	}
 	return append(args, "--detach")
+}
+
+// SearchFlags are the toggle-driven search flags of a start.sh
+// invocation (ADR 0049): --use_websearch/--use_searxng with on|off
+// values from the effective booleans — the shared emission of every
+// start-path arg builder (StartArgs and the setupflow start stage); the
+// infra follows the switches, not a derived mode.
+func SearchFlags(useWebsearch, useSearxng bool) []string {
+	return []string{"--use_websearch", onOff(useWebsearch), "--use_searxng", onOff(useSearxng)}
+}
+
+// onOff renders a boolean as start.sh's on|off flag value.
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }
 
 // SelectionFlags is the toolchain-selection prefix of a start.sh
@@ -87,10 +104,12 @@ func ValidModes(modes []string) bool {
 }
 
 // ValidSearchCombination rejects the ADR-0026 combinations that start.sh
-// hard-exits on: SearXNG search with the squid proxy or with the offline
-// mode.
-func ValidSearchCombination(searchMode string, modes []string, useProxy bool) bool {
-	if searchMode != sandboxcfg.SearchSearxng {
+// hard-exits on: the SearXNG toggle with the squid proxy or with the
+// offline mode. The toggle shape (ADR 0049) reads the effective
+// boolean — websearch stays legal with the proxy, and both-off plus
+// proxy is legal too.
+func ValidSearchCombination(useSearxng bool, modes []string, useProxy bool) bool {
+	if !useSearxng {
 		return true
 	}
 	return !useProxy && !hasMode(modes, "offline")

@@ -211,7 +211,7 @@ func (p *PipelineStager) startContainer(emit func(string)) error {
 	if config.UseStt {
 		args = append(args, "--use_stt")
 	}
-	args = append(args, "--search_mode", config.SearchMode)
+	args = append(args, openworkspace.SearchFlags(config.UseWebsearch, config.UseSearxng)...)
 	if config.StartOption == "web" {
 		args = append(args, "--start_web")
 	}

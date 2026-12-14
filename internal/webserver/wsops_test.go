@@ -593,10 +593,10 @@ func TestAdoptSwitchReplacesContainerWithCurrentSettings(t *testing.T) {
 		return err == nil && ws.ContainerStatus == "stopped"
 	})
 	// …the rebuilt args carry all current settings (edition swdev,
-	// --hil_mode, --search_mode websearch) plus the requested access
-	// (--start_web for variant web) and --detach.
+	// --hil_mode, the two search toggles from the stored values) plus
+	// the requested access (--start_web for variant web) and --detach.
 	want := strings.Join([]string{root, "--edition", "swdev", "--container-id", id,
-		"--hil_mode", "--search_mode", "websearch", "--start_web", "--detach"}, "\x1f")
+		"--hil_mode", "--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach"}, "\x1f")
 	waitFor(t, "start.sh with rebuilt args", func() bool {
 		calls := startArgs.snapshot()
 		return len(calls) == 1 && calls[0] == want
@@ -964,7 +964,7 @@ func TestAdoptWebAdoptReplacesUnpublishedContainer(t *testing.T) {
 		t.Fatalf("adopt sidecar = %v, want ok:true", v)
 	}
 	want := strings.Join([]string{root, "--edition", "swdev", "--container-id", id,
-		"--hil_mode", "--search_mode", "websearch", "--start_web", "--detach"}, "\x1f")
+		"--hil_mode", "--use_websearch", "on", "--use_searxng", "off", "--start_web", "--detach"}, "\x1f")
 	waitFor(t, "start.sh with the web args", func() bool {
 		calls := startArgs.snapshot()
 		return len(calls) == 1 && calls[0] == want

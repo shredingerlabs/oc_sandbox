@@ -203,7 +203,7 @@ func TestWorkspaceRestartChain(t *testing.T) {
 		t.Fatalf("registry: %v", err)
 	}
 	args := startCalls[len(startCalls)-1]
-	for _, want := range []string{root, "--edition", "swdev", "--search_mode", "searxng", "--detach", "--start_web"} {
+	for _, want := range []string{root, "--edition", "swdev", "--use_websearch", "off", "--use_searxng", "on", "--detach", "--start_web"} {
 		if !strings.Contains(args, want) {
 			t.Fatalf("restart start args missing %q: %s", want, args)
 		}

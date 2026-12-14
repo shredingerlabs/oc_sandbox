@@ -224,7 +224,7 @@ func validateStartCfg(cfg sandboxcfg.Config) error {
 	if !openworkspace.ValidModes(cfg.ContainerModes) {
 		return errors.New("offline and cbm_ui are mutually exclusive — fix settings first")
 	}
-	if !openworkspace.ValidSearchCombination(cfg.SearchMode, cfg.ContainerModes, cfg.UseProxy) {
+	if !openworkspace.ValidSearchCombination(cfg.UseSearxng, cfg.ContainerModes, cfg.UseProxy) {
 		return errors.New("searxng search requires network and no proxy (ADR 0026) — fix settings first")
 	}
 	return nil
