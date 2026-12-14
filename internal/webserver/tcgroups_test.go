@@ -2,6 +2,8 @@ package webserver
 
 import (
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/shredingerlabs/oc-sandbox/internal/discovery"
@@ -21,10 +23,11 @@ func catFixture(units []string, categories map[string]discovery.Category) discov
 	for _, cat := range categories {
 		c.Categories = append(c.Categories, cat)
 	}
+	slices.SortFunc(c.Categories, func(a, b discovery.Category) int { return strings.Compare(a.ID, b.ID) })
 	return c
 }
 
-func ids(groups []tcIDGroup) []string {
+func ids(groups []tcUnitGroup) []string {
 	var out []string
 	for _, g := range groups {
 		out = append(out, g.Label)

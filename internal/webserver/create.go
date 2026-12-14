@@ -413,11 +413,16 @@ func (s *Server) fillWizardSelection(f *wizardForm, cat discovery.Catalog) {
 	}
 	// The grouped multi-select (ADR 0050): the shared unitGroups list —
 	// fixed category order, extra declared categories, Custom-recipes
-	// fallback — each group's ids mapped onto the checkbox view.
+	// fallback — each group's ids mapped onto the checkbox view. Every
+	// id resolves: unitGroups draws Members from discovery's resolvable
+	// set (the discovery-side invariant).
 	for _, g := range unitGroups(cat) {
 		ug := wizardGroup{Label: g.Label, Reason: g.Reason}
 		for _, id := range g.IDs {
-			u, _ := cat.Unit(id)
+			u, ok := cat.Unit(id)
+			if !ok {
+				continue // unreachable while discovery owns Members
+			}
 			ug.Units = append(ug.Units, wizardUnit{
 				ID:      u.ID,
 				Valid:   u.Valid,

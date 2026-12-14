@@ -17,9 +17,9 @@ import (
 // future update's addition — trails the known ones sorted by id.
 var categoryOrder = []string{"agents", "software", "scientific", "embedded", "bench", "documents", "browser"}
 
-// tcIDGroup is one rendered group: a category heading with its
+// tcUnitGroup is one rendered group: a category heading with its
 // resolvable unit ids, or the trailing Custom-recipes fallback.
-type tcIDGroup struct {
+type tcUnitGroup struct {
 	Label  string
 	Reason string // invalid-category reason line (unknown member, bad id, no label)
 	IDs    []string
@@ -33,23 +33,19 @@ type tcIDGroup struct {
 // every unit no category claims plus the extra forced ids (stored ids
 // discovery no longer knows). The fallback renders no heading when
 // empty either.
-func unitGroups(cat discovery.Catalog, extra ...string) []tcIDGroup {
-	byID := map[string]discovery.Category{}
-	for _, c := range cat.Categories {
-		byID[c.ID] = c
-	}
+func unitGroups(cat discovery.Catalog, extra ...string) []tcUnitGroup {
 	claimed := map[string]bool{}
-	group := func(c discovery.Category) (tcIDGroup, bool) {
-		g := tcIDGroup{Label: c.Label, Reason: c.Reason}
+	group := func(c discovery.Category) (tcUnitGroup, bool) {
+		g := tcUnitGroup{Label: c.Label, Reason: c.Reason}
 		for _, m := range c.Members {
 			g.IDs = append(g.IDs, m)
 			claimed[m] = true
 		}
 		return g, len(g.IDs) > 0 || g.Reason != ""
 	}
-	var groups []tcIDGroup
+	var groups []tcUnitGroup
 	for _, id := range categoryOrder {
-		c, ok := byID[id]
+		c, ok := cat.Category(id)
 		if !ok {
 			continue
 		}
@@ -57,19 +53,16 @@ func unitGroups(cat discovery.Catalog, extra ...string) []tcIDGroup {
 			groups = append(groups, g)
 		}
 	}
-	var extraCats []string
-	for id := range byID {
-		if !slices.Contains(categoryOrder, id) {
-			extraCats = append(extraCats, id)
+	// discovery emits categories sorted by id — the extras trail in that order
+	for _, c := range cat.Categories {
+		if slices.Contains(categoryOrder, c.ID) {
+			continue
 		}
-	}
-	slices.Sort(extraCats)
-	for _, id := range extraCats {
-		if g, keep := group(byID[id]); keep {
+		if g, keep := group(c); keep {
 			groups = append(groups, g)
 		}
 	}
-	custom := tcIDGroup{Label: "Custom recipes"}
+	custom := tcUnitGroup{Label: "Custom recipes"}
 	for _, u := range cat.Units {
 		if !claimed[u.ID] {
 			custom.IDs = append(custom.IDs, u.ID)

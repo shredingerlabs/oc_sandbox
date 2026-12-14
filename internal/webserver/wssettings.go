@@ -136,8 +136,8 @@ type wsSettingsView struct {
 	Legacy         string // raw stored container_edition (legacy world) — the image check's input
 	Unresolved     bool   // §10 unresolved state: the stored edition maps to no bundle (or both fields absent)
 	UnresolvedNote string
-	Bundles        []tcBundleChip // the bundle chip row (+ the fixed base ∅ alias)
-	Custom         bool           // the stored set matches no bundle exactly
+	Bundles        []tcBundleChip    // the bundle chip row (+ the fixed base ∅ alias)
+	Custom         bool              // the stored set matches no bundle exactly
 	Groups         []tcSettingsGroup // the grouped multi-select (ADR 0050), prefilled from the stored set
 	SelCount       int
 	UnitTotal      int
