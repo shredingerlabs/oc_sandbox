@@ -200,14 +200,14 @@ body { background:var(--bg); color:var(--ink);
 .wizard .rows { padding:16px; }
 .wizard .rows .row { padding:10px 0; border-bottom:1px solid var(--hairline); }
 .wizard .rows .row:last-child { border-bottom:0; }
-/* the Modes and Search rows right-align their control clusters (switch
-   group / Add Ons toggles) like the prototype's row action column */
-.wizard .row[data-row="modes"], .wizard .row[data-row="search"] {
+/* the Modes and Add Ons rows right-align their control clusters (switch
+   groups) like the prototype's row action column */
+.wizard .row[data-row="modes"], .wizard .row[data-row="addons"] {
   display:flex; align-items:center; flex-wrap:wrap; }
 .wizard .row[data-row="modes"] .swgroup,
-.wizard .row[data-row="search"] .edotsel { margin-left:auto; }
+.wizard .row[data-row="addons"] .swgroup { margin-left:auto; }
 .wizard .row[data-row="modes"] .sub,
-.wizard .row[data-row="search"] .sub { flex-basis:100%; }
+.wizard .row[data-row="addons"] .sub { flex-basis:100%; }
 .wizard .rows input[type=text], .wizard .rows input:not([type]),
 .wizard .rows input[type=password], .wizard .rows select,
 .wizard .row input[type=text], .wizard .row input:not([type]),
