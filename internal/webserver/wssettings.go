@@ -323,7 +323,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
       {{end}}
       {{if vis .Mode "edition"}}
       <div class="row" data-row="edition">
-        <span class="label">Toolchains</span>
+        <span class="label" title="switching the set re-addresses the workspace image — a missing image gets the Build now / Build later prompt at next start">Toolchains</span>
         <div class="tcedit" data-role="settings-toolchains">
           {{if .Unresolved}}<p class="warn" data-role="tc-unresolved">{{.UnresolvedNote}}</p>{{end}}
           <span class="edotsel" data-role="settings-bundles">
@@ -332,7 +332,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
           </span>
           <span class="field-hint" data-role="tc-count">{{.SelCount}} of {{.UnitTotal}} selected</span>
           <span class="edotsel" data-role="settings-units">
-            {{range .Units}}<label{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}
+            {{range .Units}}<label{{if .Valid}} title="builds its component image once, then stays cached"{{end}}{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}
           </span>
         </div>
         {{if .ImageMissing}}<span class="field-hint warn">image missing — build it under Settings › Images</span>{{end}}
@@ -342,24 +342,24 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
       {{end}}
       {{if or (vis .Mode "proxy") (vis .Mode "offline") (vis .Mode "cbm_ui") (vis .Mode "hil")}}
       <div class="row" data-row="modes">
-        <span class="label">Modes</span>
+        <span class="label" title="start-time flags — flipping one records it for the next start; a running container is never reconfigured (a conflicting pair can't both be on)">Modes</span>
         <span class="swgroup">
-          {{if vis .Mode "proxy"}}<label class="switch">use_proxy<input type="checkbox" name="proxy" value="yes" {{if .Proxy}}checked{{end}}><i></i><input type="hidden" name="proxy_present" value="1"></label>{{end}}
-          {{if vis .Mode "offline"}}<label class="switch">offline<input type="checkbox" name="offline" value="on" {{if .Offline}}checked{{end}}><i></i></label>{{end}}
-          {{if vis .Mode "cbm_ui"}}<label class="switch">CBM-UI<input type="checkbox" name="cbm_ui" value="on" {{if .CBMUI}}checked{{end}}><i></i></label>{{end}}
-          {{if vis .Mode "hil"}}<label class="switch">HIL<input type="checkbox" name="hil" value="on" {{if .HIL}}checked{{end}}><i></i></label>{{end}}
+          {{if vis .Mode "proxy"}}<label class="switch" title="routes the container's outbound traffic through its per-workspace squid proxy — allowlist under Settings › Proxy; mutually exclusive with SearXNG">use_proxy<input type="checkbox" name="proxy" value="yes" {{if .Proxy}}checked{{end}}><i></i><input type="hidden" name="proxy_present" value="1"></label>{{end}}
+          {{if vis .Mode "offline"}}<label class="switch" title="starts the container without network — SearXNG is refused, dictation is silently skipped">offline<input type="checkbox" name="offline" value="on" {{if .Offline}}checked{{end}}><i></i></label>{{end}}
+          {{if vis .Mode "cbm_ui"}}<label class="switch" title="serves the codebase-memory MCP's web UI (host port auto-scanned) — the MCP server itself is always installed">CBM-UI<input type="checkbox" name="cbm_ui" value="on" {{if .CBMUI}}checked{{end}}><i></i></label>{{end}}
+          {{if vis .Mode "hil"}}<label class="switch" title="USB oscilloscope and serial MCU passthrough for hardware-in-the-loop tests — needs the host-side udev rules">HIL<input type="checkbox" name="hil" value="on" {{if .HIL}}checked{{end}}><i></i></label>{{end}}
         </span>
         <div class="field-hint">start.sh flags — apply on next start (presets, not pinning: the stored config stays the truth).</div>
       </div>
       {{end}}
       {{if or (vis .Mode "stt") (vis .Mode "websearch") (vis .Mode "searxng") (vis .Mode "context7")}}
       <div class="row" data-row="addons">
-        <span class="label">Add Ons</span>
+        <span class="label" title="companion tooling — dictation and SearXNG run as pod members, the search/Context7 toggles seed the agent config; all apply on next start">Add Ons</span>
         <span class="swgroup">
-          {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
-          {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
-          {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
-          {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
+          {{if vis .Mode "stt"}}<label class="switch" title="local speech-to-text (whisper.cpp) — starts an oc-stt pod member (~≤1.5 GB RAM); excluded under offline">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
+          {{if vis .Mode "websearch"}}<label class="switch" title="OpenCode's built-in web-search (Exa/Parallel, no API key) — OpenCode only, never the Pi agent; under proxy needs allowlist entries">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
+          {{if vis .Mode "searxng"}}<label class="switch" title="per-workspace SearXNG search service inside the workspace's pod — mutually exclusive with the proxy toggle and offline mode">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
+          {{if vis .Mode "context7"}}<label class="switch" title="documentation-search MCP server (keyless, rate-limited) — seeded into the OpenCode config while on, mirrored into the Pi agent">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
         </span>
         <div class="field-hint">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode.</div>
       </div>
