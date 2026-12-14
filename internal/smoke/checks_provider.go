@@ -489,7 +489,9 @@ func checkPermsFile(p *phase, path string, want os.FileMode) {
 
 // checkProviderBlock parses opencode.json (fresh, merged, cred or
 // migrated) and validates the generated providers.<id> block plus the
-// plugin entry (v2 schema, ADR 0025). credRef is the expected
+// plugin entry (v2 schema, ADR 0025). The pinned discovery entry is only
+// required for non-migrated configs: migration preserves v1 plugin pins
+// verbatim. credRef is the expected
 // settings.apiKey value; empty = no apiKey key allowed. On fresh builds
 // the basic template keys must be there as well.
 func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag string) {
@@ -582,14 +584,20 @@ func checkProviderBlock(p *phase, raw []byte, id, name, endpoint, credRef, tag s
 			fail += fmt.Sprintf(" mcp.servers[\"codebase-memory-mcp\"].environment.HOME %q, want /home/dev (CBM HOME seed)", env)
 		}
 	}
-	hasDiscovery := false
-	for _, pl := range doc.Plugins {
-		if pl == "opencode-models-discovery@2.4.0" {
-			hasDiscovery = true
+	// The pinned discovery entry is required only for configs the tooling
+	// writes from scratch or merges: the v1→v2 migration preserves plugin
+	// pins verbatim (ADR 0025), so a migrated config seeded with older pins
+	// never carries the current one.
+	if tag != "migrated" {
+		hasDiscovery := false
+		for _, pl := range doc.Plugins {
+			if pl == "opencode-models-discovery@2.4.0" {
+				hasDiscovery = true
+			}
 		}
-	}
-	if !hasDiscovery {
-		fail += fmt.Sprintf(" plugins do not include the pinned discovery entry: %v", doc.Plugins)
+		if !hasDiscovery {
+			fail += fmt.Sprintf(" plugins do not include the pinned discovery entry: %v", doc.Plugins)
+		}
 	}
 	if tag == "fresh" {
 		if len(doc.Permissions) == 0 || doc.Permissions[0].Action != "external_directory" {
