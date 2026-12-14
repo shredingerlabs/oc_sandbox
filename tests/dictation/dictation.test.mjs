@@ -872,6 +872,41 @@ test("after a successful submit the next dictation starts fresh", async () => {
   assert.equal(calls.dialogOpens.length, 2)
   assert.equal(calls.dialogOpens[1].text, "second bit", "no old text leaks in")
   assert.deepEqual(calls.promptSends, [{ sessionID: "s1", text: "first bit" }])
+  // the double-submit guard must not survive the closed dialog
+  await calls.dialogOpens[1].onSubmit("second bit")
+  await flush()
+  assert.deepEqual(calls.promptSends, [
+    { sessionID: "s1", text: "first bit" },
+    { sessionID: "s1", text: "second bit" },
+  ])
+})
+
+test("submit during transcribing is refused; the resolving stop still appends", async () => {
+  const seg2 = deferred()
+  const attempts = [Promise.resolve({ text: "first bit" }), seg2.promise]
+  const { calls, port } = segmentPorts([], { transcribe: () => attempts.shift() })
+  const controller = createDictationController(port)
+
+  await controller.toggle()
+  await controller.toggle() // dialog opens with segment 1
+  await controller.toggle() // segment 2
+  const stopping = controller.toggle() // stop → transcribing (hung)
+  await flush()
+
+  await calls.dialogOpens[0].onSubmit("early submit")
+  await flush()
+
+  assert.equal(calls.promptSends.length, 0)
+  assert.equal(calls.dialogCloses.length, 0, "the dialog stays open")
+  assert.match(lastToast(calls).message, /still transcribing/i)
+
+  seg2.resolve({ text: "second bit" }) // the stop resolves → must APPEND
+  await flush()
+  await stopping
+
+  assert.equal(calls.dialogOpens.length, 2)
+  assert.equal(calls.dialogOpens[1].text, "first bit second bit", "no re-delivery as a fresh dialog")
+  assert.deepEqual(calls.dialogToggles, [true])
 })
 
 test("append after a home-route bootstrap keeps the created session, route changes don't matter", async () => {

@@ -202,7 +202,9 @@ export function createDictationController(ports) {
 
   // --- delivery ---------------------------------------------------------------
 
-  /** The live dialog content (edits included) is the append base. */
+  /** The live dialog content (edits included) is the append base — the
+   * semantic twin of the sidecar's joinTranscript (dist/stt/public/app.js);
+   * change both together. */
   const appendSegment = (segment) => {
     let base = dialogText
     try {
@@ -260,19 +262,30 @@ export function createDictationController(ports) {
     } catch {
       // Terminal dialog-path failure (plugin-API drift after an update):
       // the failure-only clipboard fallback (spec story 33).
-      dialogOpen = false
-      dialogHandle = null
-      ports.onDialog?.(false)
+      closeDialogState()
       fallbackToClipboard(text)
       return
     }
     dialogHandle = handle ?? null
   }
 
+  /** The dialog-lifecycle teardown, shared by the open-failure catch, the
+   * close event, and dispose. */
+  const closeDialogState = () => {
+    dialogOpen = false
+    dialogHandle = null
+    sendBusy = false
+    ports.onDialog?.(false)
+  }
+
   const submit = async (seq, edited) => {
     if (seq !== openSeq || disposed) return
-    if (phase === "recording") {
-      toast("Stop the segment first — ctrl+alt+s", "info")
+    if (phase === "recording" || phase === "transcribing") {
+      // Refuse while a segment is still in flight: submitting now would
+      // close the dialog and the resolving stop would re-deliver the
+      // trailing segment as a fresh dialog (a second session on the home
+      // route) instead of appending it.
+      toast(phase === "recording" ? "Stop the segment first — ctrl+alt+s" : "Still transcribing — one moment", "info")
       return
     }
     const text = String(edited ?? "").trim()
@@ -296,9 +309,7 @@ export function createDictationController(ports) {
    * here. Esc while a segment is still recording discards everything. */
   const dialogClosed = () => {
     if (!dialogOpen) return
-    dialogOpen = false
-    dialogHandle = null
-    ports.onDialog?.(false)
+    closeDialogState()
     if (phase === "recording") {
       clearCapTimer()
       const handle = active
@@ -346,9 +357,7 @@ export function createDictationController(ports) {
     const handle = active
     active = null
     setPhase("idle")
-    dialogOpen = false
-    dialogHandle = null
-    ports.onDialog?.(false)
+    closeDialogState()
     if (handle) {
       try {
         handle.kill()
