@@ -1,0 +1,16 @@
+# Toolchain Categories — Grouped Toolchain Multi-Select
+
+The New Workspace wizard's and Workspace Settings' toolchain multi-select (WP-3/WP-4 of ADR 0042, "flat alphabetical checkbox list") grows functional group headings, because a 26-unit flat list no longer scans — the grouping is declared in `dist/toolchains/manifest.json` as a `categories` map alongside `bundles`, `{ id → { label, members[] } }`, and discovery parses and validates it like bundles (runtime-detection rule: unknown member ids render visibly-with-reason, never silently skipped). Categories are **presentation metadata, not registry truth** — the recipe files stay the registry of content (ADR 0042), and a category never touches set identity, the stored `toolchains: []`, or the canonical order: grouping is display-only, applied at render. Seven shipped categories, rendered as fixed-order headings — `agents` (Agents and MCP Tools), `software` (Software toolchains), `scientific` (Scientific computing), `embedded` (Embedded & Robotics), `bench` (Bench setup and measuring), `documents` (Documents tooling), `browser` (Browser automation) — alphabetical by id within each group; a category with no discovered members renders no heading (the favorite-sections precedent). Units with no category — user-authored recipes, shipped ids the map misses (corruption, hand-edits; manifest and recipes ship together) — fall into the trailing **Custom recipes** group. Both surfaces render through one shared helper so the grouping cannot drift between them; the payload (`name="toolchain"`) and everything downstream are untouched. ADR 0042's "bundles only" letter is amended here: bundles already carry member lists, so the constraint guarded registry truth, not membership metadata — a category map adds none.
+
+## Considered Options
+
+- **Recipe `# category:` comment**: keeps "recipes are the registry" pure but adds a lint-grammar rule to the strict recipe grammar (ADR 0042) and burdens every user authoring a custom recipe with registry-format knowledge for a display concern.
+- **Go render-side map** (the `tctools.go` tooltip precedent): zero file-format changes, but invisible to the recipe system, drift-prone against shipped recipes, and every new toolchain needs a code change.
+- **No fallback group / own "Ungrouped" heading**: invents a heading for a state that shouldn't exist (manifest and recipes ship together); one shared Custom-recipes fallback keeps the list honest.
+
+## Consequences
+
+- A unit referenced by no category is not an error — it is the fallback. `pi-agent` joins a category (Agents and MCP Tools) but stays Advanced-display, reachable only through the multi-select, per ADR 0048 — the grouping misreads nothing about its selector role.
+- The seven shipped category rows live in the wholesale-overwritten manifest, so shipped categories refresh with updates exactly like bundles; user-authored recipes keep landing in Custom recipes (a user-side category channel was considered and rejected with the recipe-comment option).
+
+*Rationale: grill-with-docs design session, December 2026 — "toolchains (New Workspace wizard / Workspace Settings) grouped by functionality"; taxonomy and label wording confirmed by the requester.*

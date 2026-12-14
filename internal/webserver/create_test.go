@@ -285,6 +285,64 @@ func TestCreateConfirmRoundTripsAllIDs(t *testing.T) {
 
 // --- Slice 1: the wizard form fragment (GET /workspaces/new) ---------------
 
+// overlayCategories rewrites the fixture manifest with the ADR-0050
+// categories map and seeds one uncategorized unit — the grouped
+// multi-select render exercises its fixed heading order, nesting, and
+// the Custom-recipes fallback.
+func overlayCategories(t *testing.T, f createFixture) {
+	t.Helper()
+	dir := tcRootOf(f.home)
+	manifest := `{"bundles": { "swdev": ["cpp", "rust", "java", "go"] }, "categories": {
+	  "agents":   {"label": "Agents and MCP Tools", "members": []},
+	  "software": {"label": "Software toolchains", "members": ["cpp", "go"]},
+	  "browser":  {"label": "Browser automation", "members": ["playwright"]}
+	}}`
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "recipes", "my-tool.Dockerfile"), []byte(tcRecipeFixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewWorkspaceFormGroupedUnits(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	overlayCategories(t, f)
+	resp, err := http.Get(f.s.URL() + "workspaces/new")
+	if err != nil {
+		t.Fatalf("GET workspaces/new: %v", err)
+	}
+	defer resp.Body.Close()
+	doc := readAll(t, resp)
+
+	// headings in the fixed display order — the empty agents category
+	// renders no heading (favorite-sections precedent)
+	sw := strings.Index(doc, ">Software toolchains<")
+	br := strings.Index(doc, ">Browser automation<")
+	cu := strings.Index(doc, ">Custom recipes<")
+	if sw < 0 || br < 0 || cu < 0 || !(sw < br && br < cu) {
+		t.Fatalf("heading order wrong: software=%d browser=%d custom=%d", sw, br, cu)
+	}
+	// units nest under their heading's group
+	cpp := strings.Index(doc, `value="cpp"`)
+	if !(sw < cpp && cpp < br) {
+		t.Fatalf("cpp checkbox must ride the Software group (software=%d cpp=%d browser=%d)", sw, cpp, br)
+	}
+	mt := strings.Index(doc, `value="my-tool"`)
+	if !(cu < mt) {
+		t.Fatalf("my-tool checkbox must ride the Custom-recipes group (custom=%d my-tool=%d)", cu, mt)
+	}
+	// the payload is untouched: one checkbox per discovered unit
+	if n := strings.Count(doc, `name="toolchain"`); n != 25 {
+		t.Fatalf("toolchain checkboxes = %d, want 25 (24 fixture units + my-tool)", n)
+	}
+	// the selection machinery is unchanged: the swdev default still presses
+	// and the count header still reads 4 of 25
+	if !strings.Contains(doc, `>4 of 25 selected<`) {
+		t.Error("count header must read 4 of 25 selected")
+	}
+}
+
 func TestNewWorkspaceFormStandard(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	resp, err := http.Get(f.s.URL() + "workspaces/new")

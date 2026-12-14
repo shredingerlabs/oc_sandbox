@@ -211,6 +211,44 @@ func TestWsSettingsScreenSttRow(t *testing.T) {
 
 // The same screen in Advanced reveals every stored option — the stored
 // sandbox_config.json is the single truth, revealed as stored (§6).
+// The ADR-0050 grouped multi-select: the shared renderer's fixed heading
+// order, nesting, Custom-recipes fallback (stored ids discovery no longer
+// knows ride it with their reason).
+func TestWsSettingsScreenGroupedUnits(t *testing.T) {
+	fx := newCreateFixture(t, nil)
+	seedWorkspace(t, fx.home, "alpha", "swdev", nil)
+	root := rootOf(t, fx.home, "alpha")
+	seedToolchainsConfig(t, root, []string{"cpp", "my-tool", "ghost"}, nil)
+	overlayCategories(t, fx)
+	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
+
+	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
+	sw := strings.Index(doc, ">Software toolchains<")
+	br := strings.Index(doc, ">Browser automation<")
+	cu := strings.Index(doc, ">Custom recipes<")
+	if sw < 0 || br < 0 || cu < 0 || !(sw < br && br < cu) {
+		t.Fatalf("heading order wrong: software=%d browser=%d custom=%d", sw, br, cu)
+	}
+	cpp := strings.Index(doc, `name="toolchains" value="cpp" checked`)
+	if !(sw < cpp && cpp < br) {
+		t.Fatalf("cpp checkbox must ride the Software group (software=%d cpp=%d browser=%d)", sw, cpp, br)
+	}
+	mt := strings.Index(doc, `name="toolchains" value="my-tool" checked`)
+	if !(cu < mt) {
+		t.Fatalf("my-tool checkbox must ride the Custom-recipes group (custom=%d my-tool=%d)", cu, mt)
+	}
+	// the stored id discovery no longer knows renders with its reason
+	ghost := strings.Index(doc, `name="toolchains" value="ghost" checked`)
+	miss := strings.Index(doc[ghost:], "recipe missing")
+	if ghost < 0 || miss < 0 {
+		t.Fatalf("ghost must render in the Custom group with its reason (ghost=%d reason-offset=%d)", ghost, miss)
+	}
+	// the selection machinery is unchanged
+	if !strings.Contains(doc, `data-role="tc-count">3 of 26 selected<`) {
+		t.Error("count header must read 3 of 26 selected")
+	}
+}
+
 func TestWsSettingsScreenAdvanced(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	seedWorkspace(t, fx.home, "alpha", "swdev", []string{"hil_mode"})

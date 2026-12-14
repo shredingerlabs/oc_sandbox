@@ -418,9 +418,15 @@ body { background:var(--bg); color:var(--ink);
 .edotsel label:has(input:checked) { background:var(--accent); color:var(--accent-ink); }
 .edotsel label:has(input:disabled) { opacity:.35; cursor:not-allowed; }
 /* toolchain units multi-select (#205, spec §9 WP-3): flat alphabetical
-   chips, the live cached marker inline, invalid units with their reason */
+   chips within their group, the live cached marker inline, invalid units
+   with their reason; the ADR-0050 group headings break the groups up */
 .edotsel.units { align-items:center; }
 .edotsel .unit { max-width:280px; }
+.edotsel .tc-group { display:contents; }
+.edotsel .tc-group-head { flex-basis:100%; font-size:10px; font-weight:700;
+  letter-spacing:.06em; text-transform:uppercase; color:var(--ink2);
+  padding:8px 2px 0; border-top:1px solid var(--hairline, rgba(0,0,0,.08)); }
+.edotsel .tc-group:first-child .tc-group-head { border-top:0; padding-top:0; }
 .edotsel .cached { font-size:10px; font-weight:400; padding:0 5px;
   border:1px solid currentColor; border-radius:6px; opacity:.75; }
 .edotsel .reason { display:block; font-size:10px; font-weight:400;

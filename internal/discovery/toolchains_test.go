@@ -351,6 +351,121 @@ func TestDiscoverInvalidMemberInvalidatesBundle(t *testing.T) {
 	}
 }
 
+// Categories (ADR 0050): the declared functional grouping behind the
+// WebUI toolchain multi-select — presentation metadata, not registry
+// truth. Members render in the canonical sorted order; the fixed display
+// order is the renderer's concern. Category issues never enter Warnings
+// (the bash agreement surface is units/bundles only).
+func TestDiscoverCategories(t *testing.T) {
+	manifest := `{ "bundles": { "chat": [] }, "categories": {
+		"agents":   { "label": "Agents and MCP Tools", "members": ["pi-agent", "mcp-tools"] },
+		"software": { "label": "Software toolchains", "members": ["go"] }
+	} }`
+	root := discoverTree(t, map[string]string{
+		"mcp-tools": "RUN npm install -g @modelcontextprotocol/server-foo@1.0.0\n",
+		"pi-agent":  "RUN npm install -g @earendil-works/pi-coding-agent@1.0.0\n",
+		"go":        "RUN apt-get update && apt-get install -y golang-go\n",
+	}, nil, manifest)
+	c := Discover(root)
+	if len(c.Categories) != 2 {
+		t.Fatalf("categories = %+v, want 2", c.Categories)
+	}
+	agents, ok := c.Category("agents")
+	if !ok || !agents.Valid || agents.Label != "Agents and MCP Tools" {
+		t.Fatalf("agents category = %+v ok=%v", agents, ok)
+	}
+	// member lists render in the canonical sorted order, whatever the manifest says
+	if !reflect.DeepEqual(agents.Members, []string{"mcp-tools", "pi-agent"}) {
+		t.Fatalf("agents members = %v, want sorted [mcp-tools pi-agent]", agents.Members)
+	}
+	// a unit in no category is not an error — it is the Custom-recipes fallback
+	if _, ok := c.Category("ghost"); ok {
+		t.Fatal("unknown category must not resolve")
+	}
+	// category issues are not catalog warnings (bash agreement is units/bundles)
+	for _, w := range c.Warnings {
+		if strings.Contains(w, "category") {
+			t.Fatalf("category leaked into warnings: %q", w)
+		}
+	}
+}
+
+func TestDiscoverCategoryUnknownMember(t *testing.T) {
+	manifest := `{ "bundles": { "web": ["go"] }, "categories": {
+		"software": { "label": "Software toolchains", "members": ["go", "ghost"] }
+	} }`
+	root := discoverTree(t, map[string]string{"go": "RUN apt-get update && apt-get install -y golang-go\n"}, nil, manifest)
+	c := Discover(root)
+	soft, ok := c.Category("software")
+	if !ok {
+		t.Fatal("software category missing")
+	}
+	if soft.Valid || !strings.Contains(soft.Reason, "member 'ghost' has no recipe") {
+		t.Fatalf("software category = %+v", soft)
+	}
+	// the declared-but-unknown id renders nowhere; the resolvable members stay
+	if !reflect.DeepEqual(soft.Members, []string{"go"}) {
+		t.Fatalf("software members = %v, want [go]", soft.Members)
+	}
+}
+
+func TestDiscoverCategoryInvalidShape(t *testing.T) {
+	manifest := `{ "bundles": { "chat": [] }, "categories": {
+		"Web":     { "label": "Browser automation", "members": [] },
+		"nolabel": { "members": ["go"] }
+	} }`
+	root := discoverTree(t, map[string]string{"go": "RUN apt-get update\n"}, nil, manifest)
+	c := Discover(root)
+	if len(c.Categories) != 2 {
+		t.Fatalf("categories = %+v, want both entries", c.Categories)
+	}
+	for _, want := range []struct{ id, reasonPart string }{
+		{"Web", "invalid category id 'Web'"},
+		{"nolabel", "no label"},
+	} {
+		cat, ok := c.Category(want.id)
+		if !ok {
+			t.Fatalf("category %s missing", want.id)
+		}
+		if cat.Valid || !strings.Contains(cat.Reason, want.reasonPart) {
+			t.Fatalf("category %s = %+v, want invalid naming %q", want.id, cat, want.reasonPart)
+		}
+	}
+}
+
+func TestDiscoverNoCategoriesKey(t *testing.T) {
+	// a manifest without categories (pre-0050 installs) renders every unit
+	// uncategorized — the Custom-recipes fallback — and adds no warnings.
+	manifest := `{ "bundles": { "web": ["go"] } }`
+	root := discoverTree(t, map[string]string{"go": "RUN apt-get update\n"}, nil, manifest)
+	c := Discover(root)
+	if len(c.Categories) != 0 {
+		t.Fatalf("categories = %+v, want none", c.Categories)
+	}
+	if len(c.Warnings) != 0 {
+		t.Fatalf("warnings = %q, want none", c.Warnings)
+	}
+}
+
+func TestDiscoverManifestFailureEmptiesCategories(t *testing.T) {
+	for name, manifest := range map[string]string{
+		"truncated": `{ "categories": { "agents": { "label": "Agents", "members": [`,
+		"nocats":    `{ "nope": true }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := discoverTree(t, map[string]string{"go": "RUN apt-get update\n"}, nil, manifest)
+			c := Discover(root)
+			if len(c.Categories) != 0 {
+				t.Fatalf("categories = %+v, want all invalidated away", c.Categories)
+			}
+			// the bash-pinned warning stays singular — categories add none
+			if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "manifest.json is missing or unreadable") {
+				t.Fatalf("warnings = %q", c.Warnings)
+			}
+		})
+	}
+}
+
 func TestDiscoverManifestFailureInvalidatesAllBundles(t *testing.T) {
 	for name, manifest := range map[string]string{
 		"truncated": `{ "bundles": { "swdev": [`,

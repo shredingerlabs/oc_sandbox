@@ -491,13 +491,29 @@ type Bundle struct {
 	Reason  string   // why invalid (missing/invalid member, bad name)
 }
 
+// Category is one manifest category (ADR 0050): the declared functional
+// grouping behind the WebUI toolchain multi-select — presentation
+// metadata, not registry truth. Members are the declared ids that
+// resolve to discovered units, rendered in the canonical sorted order;
+// the fixed display order is the renderer's concern. Invalid categories
+// (unknown member, bad id, no label) name why — they never enter
+// Warnings, whose bash-pinned surface is units/bundles only.
+type Category struct {
+	ID      string
+	Label   string
+	Valid   bool
+	Members []string // sorted member ids resolving to discovered units
+	Reason  string   // why invalid (missing/unknown member, bad id, no label)
+}
+
 // Catalog is one live discovery render over a toolchains dir: the units
 // sorted by id, the manifest bundles sorted by name, and the warnings the
 // bash discover records carry.
 type Catalog struct {
-	Units    []Unit
-	Bundles  []Bundle
-	Warnings []string
+	Units      []Unit
+	Bundles    []Bundle
+	Categories []Category
+	Warnings   []string
 }
 
 // Unit returns the discovered unit with this id.
@@ -518,6 +534,16 @@ func (c Catalog) Bundle(name string) (Bundle, bool) {
 		}
 	}
 	return Bundle{}, false
+}
+
+// Category returns the discovered category with this id.
+func (c Catalog) Category(id string) (Category, bool) {
+	for _, cat := range c.Categories {
+		if cat.ID == id {
+			return cat, true
+		}
+	}
+	return Category{}, false
 }
 
 // MembersFor derives the identity set members of an id list against live
@@ -542,7 +568,14 @@ func MembersFor(cat Catalog, ids []string) ([]identity.Member, bool) {
 var (
 	unitIDRe     = regexp.MustCompile(`^[a-z0-9-]+$`)
 	bundleNameRe = regexp.MustCompile(`^[a-z0-9-]+$`)
+	categoryIDRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 )
+
+// manifestCategory is one declared category in manifest.json (ADR 0050).
+type manifestCategory struct {
+	Label   string   `json:"label"`
+	Members []string `json:"members"`
+}
 
 // Discover lists, parses, and lints the toolchains dir live at each call
 // (the bash `toolchains.sh discover` semantics): recipes/ first, custom/
@@ -602,11 +635,48 @@ func (c *Catalog) readManifest(root string, units map[string]Unit) {
 		return
 	}
 	var manifest struct {
-		Bundles map[string][]string `json:"bundles"`
+		Bundles    map[string][]string         `json:"bundles"`
+		Categories map[string]manifestCategory `json:"categories"`
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Bundles == nil {
 		c.Warnings = append(c.Warnings, "manifest.json is missing or unreadable — all bundles are invalidated")
 		return
+	}
+	// categories (ADR 0050): presentation metadata — an absent key leaves
+	// every unit uncategorized (the Custom-recipes fallback), a read/parse
+	// failure empties them with the bundles' one warning, never its own.
+	for _, id := range slices.Sorted(maps.Keys(manifest.Categories)) {
+		decl := manifest.Categories[id]
+		cat := Category{ID: id, Label: decl.Label, Valid: true}
+		switch {
+		case !categoryIDRe.MatchString(id):
+			cat.Valid = false
+			cat.Reason = fmt.Sprintf("invalid category id '%s' — ids are lowercase [a-z0-9-]", id)
+		case strings.TrimSpace(decl.Label) == "":
+			cat.Valid = false
+			cat.Reason = fmt.Sprintf("category '%s' has no label", id)
+		default:
+			var unknown []string
+			for _, m := range decl.Members {
+				if _, ok := units[m]; !ok {
+					unknown = append(unknown, fmt.Sprintf("member '%s' has no recipe", m))
+				}
+			}
+			if len(unknown) > 0 {
+				cat.Valid = false
+				cat.Reason = strings.Join(unknown, "; ")
+			}
+		}
+		// resolvable members stay listed whatever the validity — an invalid
+		// category still renders its heading with the reason, never silently
+		// dropping its units into Custom recipes
+		for _, m := range decl.Members {
+			if _, ok := units[m]; ok {
+				cat.Members = append(cat.Members, m)
+			}
+		}
+		cat.Members = slices.Sorted(slices.Values(cat.Members))
+		c.Categories = append(c.Categories, cat)
 	}
 	for _, name := range slices.Sorted(maps.Keys(manifest.Bundles)) {
 		members := manifest.Bundles[name]

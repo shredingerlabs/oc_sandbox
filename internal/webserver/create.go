@@ -110,7 +110,7 @@ var wizardTemplate = template.Must(template.New("wizard").
       <span class="edotsel units" data-role="wizard-units">
         <span class="sub" data-role="units-count">{{.SelCount}} of {{.UnitCount}} selected</span>
         <input type="hidden" name="units_present" value="1">
-        {{range .Units}}<label class="unit"{{if not .Valid}} data-invalid{{end}}{{if .Valid}} title="{{tcTip .ID .Cached}}"{{end}}><input type="checkbox" name="toolchain" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if .Cached}}<span class="cached">cached</span>{{end}}{{if not .Valid}}<span class="reason">{{.Reason}}</span>{{end}}</label>{{end}}
+        {{range .Groups}}<div class="tc-group"><span class="tc-group-head">{{.Label}}{{if .Reason}}<span class="reason">{{.Reason}}</span>{{end}}</span>{{range .Units}}<label class="unit"{{if not .Valid}} data-invalid{{end}}{{if .Valid}} title="{{tcTip .ID .Cached}}"{{end}}><input type="checkbox" name="toolchain" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if .Cached}}<span class="cached">cached</span>{{end}}{{if not .Valid}}<span class="reason">{{.Reason}}</span>{{end}}</label>{{end}}</div>{{end}}
       </span>
       <div class="sub">The set image assembles these toolchains — a cached one skips its build.</div>
     </div>
@@ -214,6 +214,15 @@ type wizardUnit struct {
 	Reason  string // invalid units render disabled with their reason
 }
 
+// wizardGroup is one rendered group of the multi-select (ADR 0050): a
+// category heading in the fixed display order with the units under it,
+// or the trailing Custom-recipes fallback.
+type wizardGroup struct {
+	Label  string
+	Reason string // invalid-category reason line
+	Units  []wizardUnit
+}
+
 // wizardForm is the wizard's rendered state — the parsed payload with
 // defaults applied (the GET's blank form and the POST's redisplay share
 // one shape).
@@ -235,7 +244,7 @@ type wizardForm struct {
 	Selected     []string
 	UnitsPresent bool // the units row rendered (units_present) — gates the default
 	Bundles      []wizardBundle
-	Units        []wizardUnit
+	Groups       []wizardGroup
 	Custom       bool // the selection matches no bundle
 	SelCount     int
 	UnitCount    int
@@ -402,14 +411,22 @@ func (s *Server) fillWizardSelection(f *wizardForm, cat discovery.Catalog) {
 			f.Custom = false
 		}
 	}
-	for _, u := range cat.Units {
-		f.Units = append(f.Units, wizardUnit{
-			ID:      u.ID,
-			Valid:   u.Valid,
-			Reason:  u.Reason,
-			Checked: slices.Contains(f.Selected, u.ID),
-			Cached:  u.Valid && s.componentCached(u),
-		})
+	// The grouped multi-select (ADR 0050): the shared unitGroups list —
+	// fixed category order, extra declared categories, Custom-recipes
+	// fallback — each group's ids mapped onto the checkbox view.
+	for _, g := range unitGroups(cat) {
+		ug := wizardGroup{Label: g.Label, Reason: g.Reason}
+		for _, id := range g.IDs {
+			u, _ := cat.Unit(id)
+			ug.Units = append(ug.Units, wizardUnit{
+				ID:      u.ID,
+				Valid:   u.Valid,
+				Reason:  u.Reason,
+				Checked: slices.Contains(f.Selected, u.ID),
+				Cached:  u.Valid && s.componentCached(u),
+			})
+		}
+		f.Groups = append(f.Groups, ug)
 	}
 	f.SelCount = len(f.Selected)
 	f.UnitCount = len(cat.Units)

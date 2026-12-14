@@ -69,6 +69,15 @@ type tcUnitOpt struct {
 	Reason string
 }
 
+// tcSettingsGroup is one rendered group of the multi-select (ADR 0050):
+// a category heading in the fixed display order with the units under it,
+// or the trailing Custom-recipes fallback.
+type tcSettingsGroup struct {
+	Label  string
+	Reason string // invalid-category reason line
+	Units  []tcUnitOpt
+}
+
 // wsSelOpt is one entry of the workspace selector dropdown.
 type wsSelOpt struct {
 	Name    string
@@ -129,7 +138,7 @@ type wsSettingsView struct {
 	UnresolvedNote string
 	Bundles        []tcBundleChip // the bundle chip row (+ the fixed base ∅ alias)
 	Custom         bool           // the stored set matches no bundle exactly
-	Units          []tcUnitOpt    // the multi-select, prefilled from the stored set
+	Groups         []tcSettingsGroup // the grouped multi-select (ADR 0050), prefilled from the stored set
 	SelCount       int
 	UnitTotal      int
 	MembersSummary string // the stored members, rendered ("a, b, c")
@@ -334,7 +343,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
           </span>
           <span class="field-hint" data-role="tc-count">{{.SelCount}} of {{.UnitTotal}} selected</span>
           <span class="edotsel" data-role="settings-units">
-            {{range .Units}}<label{{if .Valid}} title="{{tcTip .ID false}}"{{end}}{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}
+            {{range .Groups}}<div class="tc-group"><span class="tc-group-head">{{.Label}}{{if .Reason}}<span class="reason">{{.Reason}}</span>{{end}}</span>{{range .Units}}<label{{if .Valid}} title="{{tcTip .ID false}}"{{end}}{{if not .Valid}} disabled{{end}}><input type="checkbox" name="toolchains" value="{{.ID}}" {{if .Sel}}checked{{end}}{{if not .Valid}} disabled{{end}}>{{.ID}}{{if not .Valid}} — {{.Reason}}{{end}}</label>{{end}}</div>{{end}}
           </span>
         </div>
         {{if .ImageMissing}}<span class="field-hint warn">image missing — build it under Settings › Images</span>{{end}}
@@ -1167,25 +1176,33 @@ func (s *Server) fillToolchainsRow(v *wsSettingsView, cfg sandboxcfg.Config) {
 	}
 	v.Custom = !derived && len(stored) > 0
 
-	// The multi-select: every discovered unit (invalid ones disabled with
-	// their reason), plus stored ids discovery no longer knows — they
-	// render visibly-with-reason; a save drops them (their checkbox
-	// cannot post), never silently re-imposed as valid.
-	for _, u := range cat.Units {
-		sel := slices.Contains(stored, u.ID)
-		if sel {
-			v.SelCount++
-		}
-		v.Units = append(v.Units, tcUnitOpt{ID: u.ID, Sel: sel, Valid: u.Valid, Reason: u.Reason})
-	}
+	// The grouped multi-select (ADR 0050): the shared unitGroups list —
+	// fixed category order, extra declared categories, Custom-recipes
+	// fallback (the stored ids discovery no longer knows ride it with
+	// their reason) — each group's ids mapped onto the checkbox view.
+	var unknownStored []string
 	for _, id := range stored {
-		if _, ok := cat.Unit(id); ok {
-			continue
+		if _, ok := cat.Unit(id); !ok {
+			unknownStored = append(unknownStored, id)
 		}
-		v.SelCount++
-		v.Units = append(v.Units, tcUnitOpt{ID: id, Sel: true, Reason: "recipe missing"})
 	}
-	v.UnitTotal = len(v.Units)
+	for _, g := range unitGroups(cat, unknownStored...) {
+		ug := tcSettingsGroup{Label: g.Label, Reason: g.Reason}
+		for _, id := range g.IDs {
+			sel := slices.Contains(stored, id)
+			if sel {
+				v.SelCount++
+			}
+			u, ok := cat.Unit(id)
+			if !ok {
+				ug.Units = append(ug.Units, tcUnitOpt{ID: id, Sel: sel, Reason: "recipe missing"})
+				continue
+			}
+			ug.Units = append(ug.Units, tcUnitOpt{ID: u.ID, Sel: sel, Valid: u.Valid, Reason: u.Reason})
+		}
+		v.Groups = append(v.Groups, ug)
+	}
+	v.UnitTotal = len(cat.Units) + len(unknownStored)
 }
 
 // trackerKindForLabel maps a stored vcs_tracking label back onto the
