@@ -16,6 +16,7 @@ import (
 	"github.com/shredingerlabs/oc-sandbox/internal/catalogs"
 	"github.com/shredingerlabs/oc-sandbox/internal/cmdrun"
 	"github.com/shredingerlabs/oc-sandbox/internal/config"
+	"github.com/shredingerlabs/oc-sandbox/internal/openworkspace"
 	"github.com/shredingerlabs/oc-sandbox/internal/registry"
 	"github.com/shredingerlabs/oc-sandbox/internal/sandboxcfg"
 )
@@ -935,6 +936,40 @@ func TestCreateConfirmAddOnsRoundTrip(t *testing.T) {
 	}
 	if !cfg.UseWebsearch || cfg.UseSearxng || cfg.UseContext7 {
 		t.Fatalf("the round-tripped toggles must record unchanged: %+v", cfg)
+	}
+}
+
+// The first start of a freshly created workspace runs exactly the
+// recorded toggles (#231): the stored §6 preset (OpenCode Websearch
+// off, SearXNG on) flows through the #229 flag builders onto every
+// start vector; the recorded Context7 ON rides start.sh's legacy
+// default (an absent flag reads on) until the #230 agent's
+// --use_context7 flag + shared-helper change lands in SearchFlags.
+func TestCreateFirstStartArgVector(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	sse := sseReader(t, f.s)
+	f.confirm(t, f.blankForm()) // Standard, fieldless add-ons → §6 preset recorded
+	waitDone(t, sse)
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UseWebsearch || !cfg.UseSearxng || !cfg.UseContext7 {
+		t.Fatalf("precondition: the recorded toggles = %+v", cfg)
+	}
+	got := openworkspace.StartArgs(root, cfg, "abc123def456", "web")
+	for _, want := range [][]string{{"--use_websearch", "off"}, {"--use_searxng", "on"}} {
+		i := slices.Index(got, want[0])
+		if i < 0 || i+1 >= len(got) || got[i+1] != want[1] {
+			t.Errorf("first-start vector = %v, want %s %s", got, want[0], want[1])
+		}
+	}
+	if slices.Contains(got, "--search_mode") {
+		t.Errorf("the retired --search_mode flag must not ride the vector: %v", got)
+	}
+	if !slices.Contains(got, "--start_web") || got[len(got)-1] != "--detach" {
+		t.Errorf("first-start vector = %v, want the web variant ending --detach", got)
 	}
 }
 
