@@ -13,8 +13,8 @@
 // dictation + OpenCode Websearch + SearXNG + Context7 switches —
 // dictation visible in both modes, the other three Advanced-only; the
 // row renders when any member is visible). Rows the matrix hides are
-// not rendered at
-// all — Standard hides, never re-imposes; the stored sandbox_config.json
+// not rendered at all — Standard hides, never re-imposes; the stored
+// sandbox_config.json
 // stays the single truth, so cross-editing Standard↔Advanced in either
 // order just works. The first-run setup retry stays a link only (#161
 // owns POST …/setup/retry). Web-style pair-link handling belongs to the
@@ -361,7 +361,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
           {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
           {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
         </span>
-        <div class="field-hint">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode. Applies on next start.</div>
+        <div class="field-hint">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode.</div>
       </div>
       {{end}}
       <div class="actions"><button type="submit" class="btn">Save settings</button></div>
@@ -438,8 +438,8 @@ func (s *Server) handleWsSettingsGET(w http.ResponseWriter, r *http.Request) {
 // cross-editing Standard↔Advanced in either order just works. The save
 // materializes the three add-on booleans and drops the retired
 // search_mode key (the write IS the migration — ADR 0049). The posted
-// toolchain
-// ids are validated against live discovery. Validations refuse what
+// toolchain ids are validated against live discovery. Validations
+// refuse what
 // start.sh would hard-exit on (ADR-0026); a refusal or a busy queue
 // re-renders the fragment with the message and writes nothing. Never
 // live-apply: a running container is not touched.
