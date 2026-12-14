@@ -817,6 +817,127 @@ func TestCreateChainRecordsAddOnToggles(t *testing.T) {
 	}
 }
 
+// The SearXNG toggle keeps the ADR-0026 exclusions at the wizard POST
+// (#231): a toggled-on SearXNG next to the proxy or offline mode is
+// refused with the settings screen's message; websearch-on + proxy and
+// both-off + proxy stay legal.
+func TestCreateValidationAddOnRefusals(t *testing.T) {
+	post := func(mut func(url.Values)) (string, createFixture) {
+		f := newCreateFixture(t, imageExistsScript(true))
+		vals := f.blankForm()
+		mut(vals)
+		resp := f.postForm(t, vals)
+		return readAll(t, resp), f
+	}
+	// refused: searxng toggled on with the proxy — nothing runs, no confirm
+	doc, f := post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_searxng", "on")
+		v.Set("use_searxng_present", "1")
+	})
+	if !strings.Contains(doc, "SearXNG needs network — it excludes the proxy and offline mode") {
+		t.Errorf("searxng+proxy post not refused:\n%s", doc)
+	}
+	if strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Error("a refused add-on combination must not reach the confirm popup")
+	}
+	for _, c := range f.fake.Calls {
+		if c.Name == "bash" {
+			t.Fatalf("no script may run on a refused payload: %v", c)
+		}
+	}
+	// refused: searxng toggled on with offline
+	doc, _ = post(func(v url.Values) {
+		v.Set("offline", "on")
+		v.Set("use_searxng", "on")
+		v.Set("use_searxng_present", "1")
+	})
+	if !strings.Contains(doc, "SearXNG needs network") {
+		t.Errorf("searxng+offline post not refused:\n%s", doc)
+	}
+	// legal: websearch toggled on with the proxy — the confirm renders
+	doc, _ = post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_websearch", "on")
+		v.Set("use_websearch_present", "1")
+		v.Set("use_searxng_present", "1") // unchecked → off
+	})
+	if !strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Errorf("websearch+proxy must be legal:\n%s", doc)
+	}
+	// legal: both search toggles off with the proxy
+	doc, _ = post(func(v url.Values) {
+		v.Set("proxy", "yes")
+		v.Set("use_searxng_present", "1") // unchecked → off
+	})
+	if !strings.Contains(doc, `data-role="create-confirm"`) {
+		t.Errorf("no-search + proxy must be legal:\n%s", doc)
+	}
+}
+
+// The confirm round-trip and the Back re-render carry the Add Ons
+// toggles (#231): the popup's hidden fields repost the toggles' values
+// with their sentinels (an unchecked switch round-trips its sentinel
+// only), and the Back button re-renders the form with the entered
+// switch states — the wizard draft outlives the round-trip.
+func TestCreateConfirmAddOnsRoundTrip(t *testing.T) {
+	f := newCreateFixture(t, imageExistsScript(true))
+	postForm(t, f.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
+	vals := f.blankForm()
+	vals.Set("use_websearch", "on")
+	vals.Set("use_websearch_present", "1")
+	vals.Set("use_searxng_present", "1")  // unchecked → off
+	vals.Set("use_context7_present", "1") // unchecked → off
+	doc := readAll(t, f.postForm(t, vals))
+	for _, want := range []string{
+		`name="use_websearch" value="on"`,
+		`name="use_websearch_present" value="1"`,
+		`name="use_searxng_present" value="1"`, // the sentinel alone carries "off"
+		`name="use_context7_present" value="1"`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("confirm round-trip misses %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, `name="use_searxng" value="`) {
+		t.Errorf("an unchecked switch must round-trip only its sentinel:\n%s", doc)
+	}
+
+	// Back: the entered switch states re-render (draft restore).
+	vals.Set("confirm", "") // the popup's Back button posts confirm empty
+	form := readAll(t, f.postForm(t, vals))
+	for _, want := range []string{
+		`name="use_websearch" value="on" checked`,
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("Back re-render misses %q:\n%s", want, form)
+		}
+	}
+	for _, unchecked := range []string{"use_searxng", "use_context7"} {
+		if strings.Contains(form, `name="`+unchecked+`" value="on" checked`) {
+			t.Errorf("Back must restore %s unchecked:\n%s", unchecked, form)
+		}
+	}
+
+	// And the round-tripped payload confirms to the recorded toggles.
+	sse := sseReader(t, f.s)
+	vals.Set("confirm", "1")
+	resp := f.postForm(t, vals)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("confirm status = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	waitDone(t, sse)
+	root := registry.CanonicalPath(f.home + "/ws/demo")
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(f.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.UseWebsearch || cfg.UseSearxng || cfg.UseContext7 {
+		t.Fatalf("the round-tripped toggles must record unchanged: %+v", cfg)
+	}
+}
+
 // From Repo: the URL rides the init invocation and the stored truth.
 func TestCreateChainFromRepo(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
