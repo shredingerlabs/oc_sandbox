@@ -723,11 +723,12 @@ pi_ensure_symlink() {
 # Pi 1.9.0 (schemas/mcp.schema.json + docs/mcp.md in the npm tarball):
 # top level { $schema, mcpServers }; codebase-memory-mcp (OpenCode's
 # local server converted per Pi's OpenCode conversion table: command
-# array -> command string, environment -> env) and context7 (remote ->
-# URL entry) always; searxng-mcp exactly when opencode.json carries it
-# — search-mode seeds it there before this seeder runs at the same
-# call site, so the mirror tracks every search-toggle change and the
-# agents stay in lockstep. OpenCode's websearch built-in is an OpenCode
+# array -> command string, environment -> env) always; context7 (remote
+# -> URL entry) and searxng-mcp exactly when opencode.json carries them
+# — search-mode seeds/removes them there before this seeder runs at the
+# same call site, so the mirror tracks every add-on-toggle change and
+# the agents stay in lockstep (ADR 0049 amends ADR 0048's "Context7
+# always"). OpenCode's websearch built-in is an OpenCode
 # tool, not an MCP server — never seeded. Pi's project config (.pi/
 # under the working dir) is deliberately NOT seeded: project config
 # loads only after project trust, so seeding the agent dir only keeps
@@ -755,8 +756,9 @@ pi_ensure_symlink() {
 # .pi_data/.managed-providers and .pi_data/.managed-mcp-servers) track
 # the OpenCode side — a provider removed from opencode.json disappears
 # from the mirror, a search-toggle switch away from searxng removes the
-# SearXNG entry (the mirror tracks the OpenCode side: search-mode drops
-# it from opencode.json, the seeder follows) — while entries the user
+# SearXNG entry and the Context7 toggle removes the Context7 entry (the
+# mirror tracks the OpenCode side: search-mode drops it from
+# opencode.json, the seeder follows) — while entries the user
 # hand-added to models.json or
 # mcp.json survive every re-seed untouched. Idempotent: written only
 # when the content changes; symlinks are replaced only when their
@@ -875,13 +877,20 @@ cmd_pi_config() {
   # mirrored exactly when opencode.json carries it — search-mode writes
   # it there before this seeder runs at the same call site (start.sh),
   # so the mirror tracks every search-toggle change and the agents stay
-  # in lockstep. The managed set: the two always-on servers + searxng-mcp
-  # when present. Managed entries are refreshed every seed; stale
-  # managed entries (the SearXNG MCP removed on the OpenCode side) are
-  # removed; entries the user hand-added to mcp.json survive untouched.
+  # in lockstep. Context7 is gated the same way (ADR 0049 amends ADR
+  # 0048's "Context7 always"): mirrored exactly when the OpenCode side
+  # carries it, so the ledgered managed entry disappears with the
+  # toggle. The managed set: codebase-memory-mcp always + the two
+  # toggled servers when present. Managed entries are refreshed every
+  # seed; stale managed entries (a toggled-off SearXNG MCP / Context7
+  # removed on the OpenCode side) are removed; entries the user
+  # hand-added to mcp.json survive untouched.
   local mcp_file="${pi_dir}/mcp.json"
   local mcp_ledger="${pi_dir}/.managed-mcp-servers"
-  local mcp_managed='{"codebase-memory-mcp": {"command": "/usr/local/bin/codebase-memory-mcp", "env": {"HOME": "/home/dev"}}, "context7": {"url": "https://mcp.context7.com/mcp"}}'
+  local mcp_managed='{"codebase-memory-mcp": {"command": "/usr/local/bin/codebase-memory-mcp", "env": {"HOME": "/home/dev"}}}'
+  if [[ -f "$config_file" ]] && jq -e '.mcp.servers? // {} | has("context7")' "$config_file" >/dev/null 2>&1; then
+    mcp_managed=$(jq -c '. + {"context7": {"url": "https://mcp.context7.com/mcp"}}' <<<"$mcp_managed")
+  fi
   if [[ -f "$config_file" ]] && jq -e '.mcp.servers? // {} | has("searxng-mcp")' "$config_file" >/dev/null 2>&1; then
     mcp_managed=$(jq -c '. + {"searxng-mcp": {"command": "mcp-searxng"}}' <<<"$mcp_managed")
   fi

@@ -8,10 +8,11 @@
 # the previous list and never fails), mirror ownership (removed
 # provider's entry disappears, hand-added entries survive), the empty
 # default, idempotence, and the pi-agent gating. #220 adds the MCP
-# parity mirror (.pi_data/mcp.json: codebase-memory-mcp + context7
-# always, searxng-mcp exactly when search_mode=searxng; shapes verified
-# against Pi 1.9.0's mcp.schema.json) and the shared-skills/instructions
-# symlinks into the OpenCode config dir.
+# parity mirror (.pi_data/mcp.json: codebase-memory-mcp always,
+# context7 and searxng-mcp exactly when the OpenCode side carries them
+# — the add-on toggles, ADR 0049; shapes verified against Pi 1.9.0's
+# mcp.schema.json) and the shared-skills/instructions symlinks into the
+# OpenCode config dir.
 #
 set -euo pipefail
 
@@ -44,17 +45,18 @@ set_provider() {
 
 # set_search_mode flips the OpenCode side through the real search-mode
 # subcommand (the pairing pi-config mirrors: search-mode seeds/removes
-# searxng-mcp in opencode.json, pi-config follows — the additive toggle
-# shaping, ADR 0049). searxng maps to searxng on/websearch off; none to
-# both off; websearch to websearch on/searxng off.
+# searxng-mcp and context7 in opencode.json, pi-config follows — the
+# additive toggle shaping, ADR 0049). searxng maps to searxng on/
+# websearch off; none to both off; websearch to websearch on/searxng
+# off. The optional third argument is the Context7 toggle (default on).
 set_search_mode() {
-  local mode="$2"
+  local mode="$2" context7="${3:-on}"
   local websearch="on" searxng="off"
   case "$mode" in
     searxng) websearch="off" searxng="on" ;;
     none)    websearch="off" searxng="off" ;;
   esac
-  bash "$CONF_SCRIPT" search-mode "$1" --use_websearch "$websearch" --use_searxng "$searxng"
+  bash "$CONF_SCRIPT" search-mode "$1" --use_websearch "$websearch" --use_searxng "$searxng" --use_context7 "$context7"
 }
 
 # set_cred writes the provider's credential file (the ai-provider
@@ -235,9 +237,10 @@ jq -e '[.providers.bare.models[].id] == ["bare-1"]' "$root/.pi_data/models.json"
 # --- mcp.json (#220): MCP parity with OpenCode ------------------------------------
 # codebase-memory-mcp (OpenCode's local server converted per Pi's
 # OpenCode conversion table: command array -> command string, environment
-# -> env) and context7 (remote -> URL entry) are always seeded;
-# searxng-mcp exactly when the OpenCode side carries it (the SearXNG
-# toggle); OpenCode's
+# -> env) is always seeded; context7 (remote -> URL entry) and
+# searxng-mcp are seeded exactly when the OpenCode side carries them
+# (the add-on toggles; ADR 0049 amends ADR 0048's "Context7 always");
+# OpenCode's
 # websearch built-in is an OpenCode tool, not an MCP server — never
 # seeded. Shapes verified against Pi 1.9.0's mcp.schema.json (npm pack
 # @earendil-works/pi-coding-agent@1.9.0, schemas/mcp.schema.json): top
@@ -246,6 +249,11 @@ jq -e '[.providers.bare.models[].id] == ["bare-1"]' "$root/.pi_data/models.json"
 # URL entry takes url (string); the optional `type` is omitted (a
 # command selects stdio, a url selects streamable HTTP).
 root=$(new_root mcp)
+# The OpenCode side carries Context7 (the creation template seeds it,
+# search-mode keeps it) — the mirror follows it.
+jq '.mcp.servers = {"context7": {"url": "https://mcp.context7.com/mcp"}}' \
+  "$root/.opencode_config/opencode.json" > "$root/.opencode_config/opencode.json.tmp" \
+  && mv "$root/.opencode_config/opencode.json.tmp" "$root/.opencode_config/opencode.json"
 bash "$CONF_SCRIPT" pi-config "$root" || fail "pi-config failed seeding mcp.json"
 mcp="$root/.pi_data/mcp.json"
 [[ -f "$mcp" ]] || fail "no .pi_data/mcp.json seeded"
@@ -255,7 +263,7 @@ jq -e 'keys == ["$schema","mcpServers"]' "$mcp" >/dev/null \
 jq -e '."$schema" == "https://pi.dev/schemas/mcp.schema.json"' "$mcp" >/dev/null \
   || fail "mcp.json must pin Pi's own schema"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
-  || fail "the always-on servers are codebase-memory-mcp + context7 (no searxng in websearch mode)"
+  || fail "the default state mirrors codebase-memory-mcp + context7 (no searxng — websearch mode)"
 jq -e '.mcpServers["codebase-memory-mcp"] == {"command":"/usr/local/bin/codebase-memory-mcp","env":{"HOME":"/home/dev"}}' "$mcp" >/dev/null \
   || fail "codebase-memory-mcp must be the converted stdio entry (command string + env)"
 jq -e '.mcpServers.context7 == {"url":"https://mcp.context7.com/mcp"}' "$mcp" >/dev/null \
@@ -288,6 +296,27 @@ set_search_mode "$root" websearch
 bash "$CONF_SCRIPT" pi-config "$root"
 jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7"]' "$mcp" >/dev/null \
   || fail "websearch toggle must not seed searxng-mcp (no Pi equivalent of the built-in)"
+
+# The Context7 toggle follows the OpenCode side exactly like the SearXNG
+# one (ADR 0049 amends ADR 0048's "Context7 always"): the ledgered
+# managed entry disappears with the toggle and returns when it is
+# flipped on again — the hand-added entry below survives every re-seed
+# throughout.
+jq '.mcpServers["hand-mcp"] = {"command":"my-mcp"}' "$mcp" > "$mcp.tmp" && mv "$mcp.tmp" "$mcp"
+set_search_mode "$root" websearch off
+[[ "$(jq -r '.mcp.servers["context7"] | not' "$root/.opencode_config/opencode.json")" == "true" ]] \
+  || fail "context7 toggle off must remove the OpenCode-side context7 entry"
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","hand-mcp"]' "$mcp" >/dev/null \
+  || fail "context7 toggle off must remove the managed context7 entry (codebase-memory-mcp + hand-added stay)"
+[[ "$(cat "$root/.pi_data/.managed-mcp-servers")" == "codebase-memory-mcp" ]] \
+  || fail "the mcp ledger must drop context7 with the toggle"
+set_search_mode "$root" websearch
+bash "$CONF_SCRIPT" pi-config "$root"
+jq -e '.mcpServers | keys == ["codebase-memory-mcp","context7","hand-mcp"]' "$mcp" >/dev/null \
+  || fail "context7 toggle on must re-seed the managed entry beside the others"
+[[ "$(cat "$root/.pi_data/.managed-mcp-servers")" == "codebase-memory-mcp context7" ]] \
+  || fail "the mcp ledger must track context7 again when the toggle is on"
 
 # Ownership: a hand-added MCP server survives every re-seed; a
 # managed entry deleted by hand is re-seeded (the seeder owns it).
