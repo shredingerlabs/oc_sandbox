@@ -703,6 +703,63 @@ fi
 grep -q -- '-e OPENCODE_ENABLE_EXA=1' "$PODMAN_LOG"
 ! grep -q -- 'SEARXNG_URL' "$PODMAN_LOG"
 
+# --- Context7 toggle (ADR 0049, #230) ----------------------------------------------
+# Absent flag = ON (the pre-toggle always-seeded behavior): a default
+# start keeps/seeds the Context7 MCP entry in opencode.json.
+printf '%s' '{}' > "$cfg"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (context7 default)\n' >&2
+  exit 1
+fi
+jq -e '.mcp.servers["context7"].url == "https://mcp.context7.com/mcp"' "$cfg" > /dev/null
+
+# --use_context7 off: removes ONLY the context7 entry — websearch and
+# SearXNG ride their own switches.
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 off --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (context7 off)\n' >&2
+  exit 1
+fi
+jq -e '.mcp.servers["context7"] | not' "$cfg" > /dev/null
+jq -e '.websearch.provider == "random"' "$cfg" > /dev/null
+jq -e '.mcp.servers["searxng-mcp"] | not' "$cfg" > /dev/null
+# Idempotent: a repeated off-start does not rewrite opencode.json.
+touch -d "2026-01-03" "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 off --detach > /dev/null 2>&1
+[[ "$(stat -c '%y' "$cfg")" == "2026-01-03 00:00:00.000000000 +0000" ]]
+
+# --use_context7 on: re-seeds the absent entry (keeps/seeds).
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 on --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (context7 on)\n' >&2
+  exit 1
+fi
+jq -e '.mcp.servers["context7"].url == "https://mcp.context7.com/mcp"' "$cfg" > /dev/null
+# A user-shaped context7 entry survives the on-seed (absent-key-only —
+# the websearch-pin pattern).
+jq '.mcp.servers["context7"] = {"url": "https://my-proxy.example.com/mcp"}' "$cfg" > "$cfg.tmp" \
+  && mv "$cfg.tmp" "$cfg"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 on --detach > /dev/null 2>&1
+jq -e '.mcp.servers["context7"].url == "https://my-proxy.example.com/mcp"' "$cfg" > /dev/null
+
+# The context7 toggle value is validated like the other toggles.
+: > "$PODMAN_LOG"
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 maybe --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted --use_context7 maybe\n' >&2
+  exit 1
+fi
+if bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --use_context7 --detach > /dev/null 2>&1; then
+  printf 'start.sh accepted a valueless --use_context7\n' >&2
+  exit 1
+fi
+[[ "$(wc -l < "$PODMAN_LOG")" -eq 0 ]] # refused before any container access
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" --help | grep -q -- '--use_context7'; then
+  printf 'help text does not mention --use_context7\n' >&2
+  exit 1
+fi
+printf 'start context7 toggle tests passed\n'
+
 # The retired --search_mode keeps working until #233 (absent new flags
 # read its mapping): searxng mode starts the member WITHOUT the
 # Exa/Parallel env; none starts neither.
