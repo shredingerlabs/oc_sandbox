@@ -13,7 +13,7 @@
 // and the build-plan row keys to the selection's set-tag existence with
 // the honest cost line (counts, no time estimates) —, VCS-credential
 // and AI-provider selects fed from the global catalogs (pick-only —
-// entries are managed in Settings › VCS Tracker / AI-Provider), each
+// entries are managed in Workspace › VCS Tracker / AI-Provider), each
 // with its per-workspace token input inline.
 //
 // Create runs ONE create-chain task — image build (when missing and
@@ -131,7 +131,7 @@ var wizardTemplate = template.Must(template.New("wizard").
         {{range .Trackers}}<option value="{{.Name}}" {{if eq $.VCS .Name}}selected{{end}}>{{.Name}} — {{.Kind}}</option>{{end}}
       </select>
       <input type="password" name="vcs_token" value="" autocomplete="off" placeholder="VCS token">
-      <span class="sub">From the global tracker list (Settings › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</span>
+      <span class="sub">From the global tracker list (Workspace › VCS Tracker); the typed token is per-workspace, never an entry of the catalog.</span>
     </div>
 
     <div class="row" data-row="provider">
@@ -141,8 +141,8 @@ var wizardTemplate = template.Must(template.New("wizard").
         {{range .Providers}}<option value="{{.Name}}" {{if eq $.Provider .Name}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
       <input type="password" name="provider_token" value="" autocomplete="off" placeholder="API token" data-provider-token>
-      <span class="sub">Tokens live with the workspace; entries are managed in Settings › AI-Provider.</span>
-      <span class="sub">From the global provider list (Settings › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</span>
+      <span class="sub">Tokens live with the workspace; entries are managed in Workspace › AI-Provider.</span>
+      <span class="sub">From the global provider list (Workspace › AI-Provider); the typed token is per-workspace, never an entry of the catalog.</span>
     </div>
 
     <div class="row" data-row="modes" data-advanced-only>
@@ -817,7 +817,7 @@ func (s *Server) newCreateChain(r *http.Request, f wizardForm) *createChain {
 	_, cost, _ := s.wizardBuildPlan(s.wizardCatalog(), c.toolchains)
 	c.build = cost != "" && !f.BuildLater
 	// resolve the picked catalog entries (the wizard only picks — the
-	// entries live in Settings › VCS Tracker / AI-Provider); an unknown
+	// entries live in Workspace › VCS Tracker / AI-Provider); an unknown
 	// pick materializes nothing (none stays the default, fail-soft)
 	var tracker catalogs.Tracker
 	var provider catalogs.Provider
