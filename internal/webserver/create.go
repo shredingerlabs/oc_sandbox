@@ -160,15 +160,6 @@ var wizardTemplate = template.Must(template.New("wizard").
       <label class="switch"><input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>
       <div class="sub">local speech-to-text member — applies on next start</div>
     </div>
-    <div class="row" data-row="search" data-advanced-only>
-      <span class="label">Search</span>
-      <span class="edotsel">
-        <label>none<input type="radio" name="search_mode" value="none" {{if eq .SearchMode "none"}}checked{{end}}></label>
-        <label>websearch<input type="radio" name="search_mode" value="websearch" {{if eq .SearchMode "websearch"}}checked{{end}}></label>
-        <label>searxng<input type="radio" name="search_mode" value="searxng" {{if eq .SearchMode "searxng"}}checked{{end}}></label>
-      </span>
-      <div class="sub">SearXNG runs as a companion service — searxng excludes the proxy and offline mode.</div>
-    </div>
     <div class="row hint" data-row="presets">{{.PresetsHint}}</div>
 
     </fieldset>

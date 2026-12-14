@@ -29,7 +29,6 @@ const PresetsHint = "presets, see Advanced"
 var matrix = []Row{
 	{Screen: "ws-settings", Key: "edition", Label: "Edition", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "proxy", Label: "Proxy", AdvancedOnly: true},
-	{Screen: "ws-settings", Key: "search_mode", Label: "Search mode", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "offline", Label: "Offline", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "cbm_ui", Label: "CBM-UI", AdvancedOnly: true},
 	{Screen: "ws-settings", Key: "hil", Label: "HIL", AdvancedOnly: true},
@@ -40,10 +39,10 @@ var matrix = []Row{
 	// their rows. The start_option row is retired (ADR-0033: the card
 	// buttons own the variant access). The toolchain multi-select is
 	// Advanced-only (toolchain sets #205, WP-3); the bundle row stays
-	// Standard-visible.
+	// Standard-visible. The retired search_mode row is gone (#228/ADR
+	// 0049) — the wizard's Add Ons row is ticket #231's.
 	{Screen: "ws-new", Key: "toolchains", Label: "Toolchains", AdvancedOnly: true},
 	{Screen: "ws-new", Key: "proxy", Label: "Proxy", AdvancedOnly: true},
-	{Screen: "ws-new", Key: "search_mode", Label: "Search mode", AdvancedOnly: true},
 	{Screen: "ws-new", Key: "offline", Label: "Offline", AdvancedOnly: true},
 	{Screen: "ws-new", Key: "cbm_ui", Label: "CBM-UI", AdvancedOnly: true},
 	{Screen: "ws-new", Key: "hil", Label: "HIL", AdvancedOnly: true},
@@ -51,11 +50,20 @@ var matrix = []Row{
 	// allowlist — advanced-only wholesale, the screen Standard renders
 	// as the pointer row alone.
 	{Screen: "proxy", Key: "proxy", Label: "Proxy", AdvancedOnly: true},
-	// Dictation (#167; ADR-0036 amendment): the use_stt toggle beside
-	// use_proxy — visible in both display modes now, default OFF at
-	// creation; the wizard carries it as an own Standard-visible row.
+	// Dictation (#167; ADR-0036 amendment): the use_stt toggle — visible
+	// in both display modes, default OFF at creation. With the Add Ons
+	// row (#228, ADR 0049) the dictation switch leaves the Modes row;
+	// the row renders when any member is visible (dictation in Standard,
+	// all four in Advanced).
 	{Screen: "ws-settings", Key: "stt", Label: "Dictation"},
 	{Screen: "ws-new", Key: "stt", Label: "Dictation"},
+	// Add Ons (#228, ADR 0049): the three search/Context7 switches are
+	// Advanced-only, each riding its own row key; dictation (stt above)
+	// keeps its both-modes visibility. OpenCode Websearch's stored
+	// value and plumbing stay "websearch" — the label is display-only.
+	{Screen: "ws-settings", Key: "websearch", Label: "OpenCode Websearch", AdvancedOnly: true},
+	{Screen: "ws-settings", Key: "searxng", Label: "SearXNG", AdvancedOnly: true},
+	{Screen: "ws-settings", Key: "context7", Label: "Context7", AdvancedOnly: true},
 	// Recipe version editor (toolchain sets #211, WP-9): the per-row
 	// Edit recipe affordance on the Images screen's component and base
 	// rows — host-global build inputs, advanced-only.

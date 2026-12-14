@@ -139,16 +139,17 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 	for _, want := range []string{
 		`data-screen="ws-settings"`,
 		`data-ws="alpha"`,
-		`data-role="ws-selector"`,    // menu-entry workspace selector dropdown
-		`apply on <b>next start</b>`, // the next-start note
-		`data-row="provider"`,        // Standard row: AI-Provider
-		`data-row="vcs"`,             // Standard row: VCS Tracking
-		`Workspace › AI-Provider`,    // provider field-hint pointer to the catalog home (#227)
-		`Workspace › VCS Tracker`,    // VCS field-hint pointer to the catalog home (#227)
-		`data-row="modes"`,           // Standard row: dictation switch only
-		`name="use_stt"`,             // …the dictation switch (ADR-0036 amendment)
-		`data-act="setup-retry"`,     // first-run setup recovery (#161 link)
-		`remove-from-list`,           // remove targets the §9 route
+		`data-role="ws-selector"`,                 // menu-entry workspace selector dropdown
+		`apply on <b>next start</b>`,              // the next-start note
+		`data-row="provider"`,                     // Standard row: AI-Provider
+		`data-row="vcs"`,                          // Standard row: VCS Tracking
+		`Workspace › AI-Provider`,                 // provider field-hint pointer to the catalog home (#227)
+		`Workspace › VCS Tracker`,                 // VCS field-hint pointer to the catalog home (#227)
+		`data-row="addons"`,                       // Standard row: the Add Ons row with the dictation switch
+		`name="use_stt"`,                          // …the dictation switch (ADR-0036 amendment)
+		`OpenCode built-in — not available in Pi`, // the OpenCode Websearch hint (ADR 0049)
+		`data-act="setup-retry"`,                  // first-run setup recovery (#161 link)
+		`remove-from-list`,                        // remove targets the §9 route
 		`data-confirm-title="Remove alpha from the workspace list?"`, // red confirm
 		`presets, see Advanced`, // §6 helper wording
 	} {
@@ -158,8 +159,10 @@ func TestWsSettingsScreenStandard(t *testing.T) {
 	}
 	for _, hidden := range []string{
 		`data-row="edition"`, `data-row="start_option"`,
-		`data-row="search_mode"`, `name="offline"`, `name="cbm_ui"`, `name="hil"`,
+		`data-row="modes"`, // Modes (proxy/offline/CBM-UI/HIL) is Advanced-only
+		`name="offline"`, `name="cbm_ui"`, `name="hil"`,
 		`name="proxy"`,
+		`name="use_websearch"`, `name="use_searxng"`, `name="use_context7"`, // hidden Add Ons members
 	} {
 		if strings.Contains(doc, hidden) {
 			t.Fatalf("Standard must hide the Advanced row %s (matrix §6):\n%s", hidden, doc)
@@ -222,23 +225,32 @@ func TestWsSettingsScreenAdvanced(t *testing.T) {
 
 	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
 	for _, want := range []string{
-		`data-row="edition"`,                      // switchable, next-start apply
-		`data-role="settings-bundles"`,            // the bundle chip row
-		`data-role="settings-units"`,              // the toolchain multi-select
-		`data-row="modes"`,                        // the wizard's one-line Modes row
-		`data-row="search_mode"`,                  // the triad with searxng preselected
+		`data-row="edition"`,                     // switchable, next-start apply
+		`data-role="settings-bundles"`,           // the bundle chip row
+		`data-role="settings-units"`,             // the toolchain multi-select
+		`data-row="modes"`,                       // the one-line Modes row (proxy/offline/CBM-UI/HIL)
+		`data-row="addons"`,                      // the Add Ons row directly after Modes (ADR 0049)
+		`>OpenCode Websearch<`,                   // the display rename (stored value stays "websearch")
+		`>SearXNG<`, `>Context7<`, `>dictation<`, // the four switches
 		`data-bundle="swdev" aria-pressed="true"`, // derived bundle (exact member match)
 		`name="toolchains" value="cpp" checked`,   // the multi-select prefilled from the stored set
 		`name="toolchains" value="rust" checked`,
 		`name="toolchains" value="java" checked`,
 		`name="toolchains" value="go" checked`,
-		`name="proxy" value="yes" checked`, // stored proxy checked
-		`value="searxng" checked`,          // §6 preselected
-		`name="hil" value="on" checked`,    // hil_mode recorded in modes
+		`name="proxy" value="yes" checked`,       // stored proxy checked
+		`name="use_searxng" value="on" checked`,  // the legacy searxng mode reads the SearXNG switch ON
+		`name="use_context7" value="on" checked`, // absent use_context7 reads ON
+		`name="hil" value="on" checked`,          // hil_mode recorded in modes
 	} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("Advanced settings screen missing %q:\n%s", want, doc)
 		}
+	}
+	// The legacy searxng mode derives the websearch switch OFF, and the
+	// retired triad is gone.
+	if strings.Contains(doc, `name="use_websearch" value="on" checked`) ||
+		strings.Contains(doc, `data-row="search_mode"`) || strings.Contains(doc, `name="search_mode"`) {
+		t.Fatalf("retired search_mode triad must not render; legacy websearch derivation wrong:\n%s", doc)
 	}
 	// The edition-name chip payload is gone — the posted truth is the
 	// toolchain-id multi-select (WP-4).
@@ -273,9 +285,10 @@ func TestWsSettingsProxySwitchTrackAdjacent(t *testing.T) {
 	}
 }
 
-// The legacy read rule stays intact (§6): an absent search_mode key
-// reads websearch and renders selected — the screen never guesses
-// searxng from a preset, only from stored truth.
+// The legacy read rule stays intact (§6 + ADR 0049): an absent search_mode
+// key reads websearch — the OpenCode Websearch switch renders selected, the
+// SearXNG switch does not — the screen never guesses searxng from a
+// preset, only from stored truth.
 func TestWsSettingsScreenLegacySearchModeReadsWebsearch(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
@@ -283,10 +296,10 @@ func TestWsSettingsScreenLegacySearchModeReadsWebsearch(t *testing.T) {
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 
 	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
-	if !strings.Contains(doc, `value="websearch" checked`) {
+	if !strings.Contains(doc, `name="use_websearch" value="on" checked`) {
 		t.Fatalf("absent search_mode must read websearch:\n%s", doc)
 	}
-	if strings.Contains(doc, `value="searxng" checked`) {
+	if strings.Contains(doc, `name="use_searxng" value="on" checked`) {
 		t.Fatalf("absent search_mode must not read searxng:\n%s", doc)
 	}
 }
@@ -353,13 +366,14 @@ func TestWsSettingsPostPersistsNextStart(t *testing.T) {
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 
 	resp := postVals(t, fx.s.URL()+"workspaces/alpha/settings", url.Values{
-		"toolchains_present": {"1"},
-		"toolchains":         {"go", "usb", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa"},
-		"proxy":              {"yes"},
-		"search_mode":        {"none"},
-		"modes_present":      {"1"},
-		"offline":            {"on"},
-		"hil":                {"on"},
+		"toolchains_present":    {"1"},
+		"toolchains":            {"go", "usb", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa"},
+		"proxy":                 {"yes"},
+		"use_websearch_present": {"1"}, // rendered, unchecked → the toggle flips off
+		"use_searxng_present":   {"1"}, // rendered, unchecked → the toggle flips off
+		"modes_present":         {"1"},
+		"offline":               {"on"},
+		"hil":                   {"on"},
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -370,11 +384,15 @@ func TestWsSettingsPostPersistsNextStart(t *testing.T) {
 	}
 	// The start_option radio is retired (ADR-0033): the stored value
 	// keeps its legacy shape and the write must not touch it. The posted
-	// toolchain ids materialize canonically sorted (ADR 0042).
+	// toolchain ids materialize canonically sorted (ADR 0042). The save
+	// materializes the add-on booleans (both search toggles off is the
+	// former none; the absent context7 sentinel keeps the stored ON) and
+	// writes the derived search_mode shim (ADR 0049, #233 removes it).
 	if !slices.Equal(cfg.Toolchains, []string{"arduino", "arm-embedded", "go", "micropython", "picoscope", "platformio", "pyvisa", "usb"}) ||
 		!cfg.ToolchainsStored ||
 		cfg.StartOption != "web" ||
-		!cfg.UseProxy || cfg.SearchMode != "none" {
+		!cfg.UseProxy || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 ||
+		cfg.SearchMode != "none" {
 		t.Fatalf("next-start values not persisted: %+v", cfg)
 	}
 	if len(cfg.ContainerModes) != 2 || cfg.ContainerModes[0] != "offline" || cfg.ContainerModes[1] != "hil_mode" {
@@ -390,9 +408,10 @@ func TestWsSettingsPostProxyUnchecked(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
-	// Enable first (the fixture seeds searxng search — proxy needs
-	// websearch, ADR-0026).
-	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"proxy": "yes", "search_mode": "websearch"})
+	// Enable first: the fixture seeds the legacy searxng mode, so the
+	// SearXNG toggle flips off (rendered sentinel, unchecked) — proxy
+	// needs searxng off, ADR-0026.
+	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"proxy": "yes", "use_searxng_present": "1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("enable: status = %d, want 200", resp.StatusCode)
 	}
@@ -410,7 +429,7 @@ func TestWsSettingsPostProxyUnchecked(t *testing.T) {
 	}
 	// Enable again, then a Standard-shaped post (no proxy row at all)
 	// keeps the stored value — Standard hides, never re-imposes.
-	resp = postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"proxy": "yes", "search_mode": "websearch"})
+	resp = postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"proxy": "yes", "use_searxng_present": "1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("re-enable: status = %d, want 200", resp.StatusCode)
 	}
@@ -439,7 +458,10 @@ func TestWsSettingsPostSttMerge(t *testing.T) {
 
 	// The stored truth (use_stt true) survives a post that carries no
 	// use_stt fields at all (an absent row never re-imposes).
-	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{"search_mode": "websearch"})
+	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{
+		"use_websearch": "on", "use_websearch_present": "1", // the SearXNG toggle flips off with it — later posts stay legal
+		"use_searxng_present": "1",
+	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("no-stt post: status = %d, want 200", resp.StatusCode)
 	}
@@ -519,7 +541,9 @@ func TestWsSettingsPostSttMerge(t *testing.T) {
 
 // Validation refuses what start.sh would hard-exit on (ADR-0026):
 // searxng + proxy, searxng + offline, offline + cbm_ui — nothing is
-// written on a refusal. An unknown edition is refused too.
+// written on a refusal. Both search toggles on is legal (parallel
+// search), and both-off + proxy is legal (no-search proxy workspaces).
+// An unknown edition is refused too.
 func TestWsSettingsPostValidation(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
@@ -530,11 +554,10 @@ func TestWsSettingsPostValidation(t *testing.T) {
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 
 	for name, form := range map[string]map[string]string{
-		"searxng+proxy":   {"search_mode": "searxng", "proxy": "yes"},
-		"searxng+offline": {"search_mode": "searxng", "modes_present": "1", "offline": "on"},
+		"searxng+proxy":   {"use_searxng": "on", "use_searxng_present": "1", "proxy": "yes"},
+		"searxng+offline": {"use_searxng": "on", "use_searxng_present": "1", "modes_present": "1", "offline": "on"},
 		"offline+cbm":     {"modes_present": "1", "offline": "on", "cbm_ui": "on"},
 		"bad-toolchain":   {"toolchains_present": "1", "toolchains": "ghost"},
-		"bad-search":      {"search_mode": "bing"},
 	} {
 		resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", form)
 		if resp.StatusCode != http.StatusOK {
@@ -554,6 +577,37 @@ func TestWsSettingsPostValidation(t *testing.T) {
 	if string(after) != string(before) {
 		t.Fatalf("refused POST rewrote sandbox_config.json:\n%s", after)
 	}
+
+	// Both search toggles on is a legal save (parallel search, ADR 0049).
+	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{
+		"use_websearch": "on", "use_websearch_present": "1",
+		"use_searxng": "on", "use_searxng_present": "1",
+	})
+	if doc := body(t, resp); strings.Contains(doc, `role="alert"`) {
+		t.Fatalf("both search toggles on must not refuse:\n%s", doc)
+	}
+	cfg, err := sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(fx.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.UseWebsearch || !cfg.UseSearxng {
+		t.Fatalf("parallel-search save must persist both toggles: %+v", cfg)
+	}
+
+	// Both off + proxy is legal (no-search workspaces keep the proxy).
+	resp = postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{
+		"proxy": "yes", "use_websearch_present": "1", "use_searxng_present": "1",
+	})
+	if doc := body(t, resp); strings.Contains(doc, `role="alert"`) {
+		t.Fatalf("both-off + proxy must not refuse:\n%s", doc)
+	}
+	cfg, err = sandboxcfg.Read(sandboxcfg.Path(root), tcRootOf(fx.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseProxy {
+		t.Fatalf("both-off + proxy save must persist: %+v", cfg)
+	}
 }
 
 // Cross-editing Standard↔Advanced in either order just works (§6,
@@ -564,10 +618,10 @@ func TestWsSettingsCrossEditStickiness(t *testing.T) {
 	fx := newCreateFixture(t, nil)
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
 
-	// Advanced edit: search none, proxy on.
+	// Advanced edit: both search toggles off, proxy on.
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{
-		"search_mode": "none", "proxy": "yes",
+		"use_websearch_present": "1", "use_searxng_present": "1", "proxy": "yes",
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("advanced edit: status = %d", resp.StatusCode)
@@ -596,7 +650,8 @@ func TestWsSettingsCrossEditStickiness(t *testing.T) {
 	// POST without it keeps the stored truth).
 	postForm(t, fx.s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 	doc = body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
-	if !strings.Contains(doc, `value="none" checked`) || !strings.Contains(doc, `name="proxy" value="yes" checked`) {
+	if strings.Contains(doc, `name="use_searxng" value="on" checked`) ||
+		!strings.Contains(doc, `name="proxy" value="yes" checked`) {
 		t.Fatalf("Advanced edits of Standard-hidden options must stay sticky:\n%s", doc)
 	}
 	resp = postVals(t, fx.s.URL()+"workspaces/alpha/settings", url.Values{
@@ -639,7 +694,7 @@ func TestWsSettingsPostBusyRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := postForm(t, s.URL()+"workspaces/alpha/settings", map[string]string{"search_mode": "none"})
+	resp := postForm(t, s.URL()+"workspaces/alpha/settings", map[string]string{"use_context7_present": "1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("busy refusal: status = %d, want 200 (fragment re-render)", resp.StatusCode)
 	}
@@ -1573,19 +1628,19 @@ func TestFrontendWsSettingsWiring(t *testing.T) {
 	s := startTestServer(t)
 	js := body(t, get(t, s.URL()+"js/main.js"))
 	for _, want := range []string{
-		`workspace-settings`,  // the menu alias route
-		`/settings`,           // the per-workspace screen route
-		`ws-selector`,         // the dropdown drives the screen
-		`displaychange`,       // the matrix re-renders on a mode switch
-		`setup-retry`,         // the #161 link stub
-		`provider-prefill`,    // AI-Provider catalog prefill
-		`vcs-prefill`,         // VCS catalog prefill
-		`"settings"`,          // the card settings icon jump
-		`data-field="host"`,   // the Tracker kind select toggles Host visibility
+		`workspace-settings`,        // the menu alias route
+		`/settings`,                 // the per-workspace screen route
+		`ws-selector`,               // the dropdown drives the screen
+		`displaychange`,             // the matrix re-renders on a mode switch
+		`setup-retry`,               // the #161 link stub
+		`provider-prefill`,          // AI-Provider catalog prefill
+		`vcs-prefill`,               // VCS catalog prefill
+		`"settings"`,                // the card settings icon jump
+		`data-field="host"`,         // the Tracker kind select toggles Host visibility
 		`data-field="device-login"`, // the kind select toggles Web login visibility
-		`settings-toolchains`, // #208: the Toolchains row's chip/multi-select sync
-		`settings-bundles`,    // #208: the bundle chips preset the multi-select
-		`tc-count`,            // #208: the n-of-m header re-derives
+		`settings-toolchains`,       // #208: the Toolchains row's chip/multi-select sync
+		`settings-bundles`,          // #208: the bundle chips preset the multi-select
+		`tc-count`,                  // #208: the n-of-m header re-derives
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("main.js missing %q", want)
@@ -1621,9 +1676,9 @@ func TestWsSettingsToolchainsRowPrefilled(t *testing.T) {
 
 	doc := body(t, get(t, fx.s.URL()+"workspaces/alpha/settings"))
 	for _, want := range []string{
-		`data-role="settings-bundles"`,                          // the bundle chip row
+		`data-role="settings-bundles"`,                            // the bundle chip row
 		`data-bundle="base" aria-pressed="false" data-members=""`, // the ∅ chip, the empty payload (#226)
-		`data-bundle="swdev" aria-pressed="true"`,               // derived bundle (exact member match)
+		`data-bundle="swdev" aria-pressed="true"`,                 // derived bundle (exact member match)
 		`data-bundle="web" aria-pressed="false"`,
 		`name="toolchains" value="cpp" checked`, // multi-select prefilled from the stored set
 		`name="toolchains" value="rust" checked`,
@@ -1871,7 +1926,7 @@ func TestWsSettingsPostToolchainsAbsentKeepsStored(t *testing.T) {
 	root := seedWorkspace(t, fx.home, "alpha", "swdev", nil)
 
 	resp := postForm(t, fx.s.URL()+"workspaces/alpha/settings", map[string]string{
-		"search_mode": "none",
+		"use_websearch_present": "1",
 	})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)

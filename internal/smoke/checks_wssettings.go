@@ -134,7 +134,8 @@ func checkWebUISettings(home, root string) Item {
 	_, stdBody := getURL(s.URL() + "workspaces/mural/settings")
 	for _, want := range []string{
 		`data-screen="ws-settings"`, `data-row="provider"`, `data-row="vcs"`,
-		`name="use_stt"`, `data-act="setup-retry"`, `presets, see Advanced`, `next start`,
+		`data-row="addons"`, `name="use_stt"`, // the Add Ons row renders in Standard with the dictation switch
+		`data-act="setup-retry"`, `presets, see Advanced`, `next start`,
 	} {
 		if !strings.Contains(stdBody, want) {
 			p.reasonf("Standard settings screen missing %q", want)
@@ -157,12 +158,19 @@ func checkWebUISettings(home, root string) Item {
 		`data-bundle="swdev" aria-pressed="true"`, // derived bundle (exact member match)
 		`name="toolchains" value="cpp" checked`,   // prefilled from the stored set
 		`name="toolchains_present"`,               // the ∅-is-a-selection sentinel
+		`data-row="addons"`,                       // the Add Ons row after Modes (ADR 0049)
+		`>OpenCode Websearch<`,                    // the display rename (stored value stays "websearch")
+		`name="use_searxng" value="on" checked`,   // the legacy searxng mode reads the toggle ON
+		`name="use_context7" value="on" checked`,  // absent use_context7 reads ON
+		`OpenCode built-in — not available in Pi`, // the OpenCode Websearch hint
 	} {
 		if !strings.Contains(advBody, want) {
 			p.reasonf("Advanced Toolchains row missing %q", want)
 		}
 	}
-	tcVals := url.Values{"toolchains_present": {"1"}, "proxy": {"yes"}, "search_mode": {"none"},
+	tcVals := url.Values{
+		"toolchains_present": {"1"}, "proxy": {"yes"},
+		"use_websearch_present": {"1"}, "use_searxng_present": {"1"}, // both search toggles flip off (unchecked)
 		"modes_present": {"1"}, "offline": {"on"}, "hil": {"on"},
 		"use_stt": {"on"}, "use_stt_present": {"1"}}
 	for _, id := range []string{"go", "usb", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa"} {
@@ -178,9 +186,13 @@ func checkWebUISettings(home, root string) Item {
 		return p.finish()
 	}
 	// The edition POST expands to the embedded bundle's ids, materialized.
+	// The save materializes the three add-on booleans (both search toggles
+	// off, context7 kept ON via the absent sentinel) and writes the
+	// derived search_mode shim (ADR 0049; #233 removes it).
 	if !reflect.DeepEqual(cfg.Toolchains, []string{"arduino", "arm-embedded", "go", "micropython", "picoscope", "platformio", "pyvisa", "usb"}) ||
 		!cfg.ToolchainsStored ||
-		!cfg.UseProxy || cfg.SearchMode != "none" ||
+		!cfg.UseProxy || cfg.UseWebsearch || cfg.UseSearxng || !cfg.UseContext7 ||
+		cfg.SearchMode != "none" ||
 		len(cfg.ContainerModes) != 2 || !cfg.UseStt {
 		p.reasonf("next-start values not persisted: %+v", cfg)
 	}
@@ -195,7 +207,7 @@ func checkWebUISettings(home, root string) Item {
 	}
 	post(s.URL()+"settings", map[string]string{"display_mode": "advanced"})
 	_, adv2 := getURL(s.URL() + "workspaces/mural/settings")
-	if !strings.Contains(adv2, `value="none" checked`) {
+	if strings.Contains(adv2, `name="use_searxng" value="on" checked`) {
 		p.reasonf("Advanced edits of Standard-hidden options must stay sticky")
 	}
 	resp, _ = post(s.URL()+"workspaces/mural/settings", map[string]string{"cbm_ui": "on", "modes_present": "1", "use_stt_present": "1"})
@@ -203,14 +215,15 @@ func checkWebUISettings(home, root string) Item {
 		p.reasonf("second advanced edit: want 200, got %v", respStatusCT(resp))
 	}
 	cfg, _ = sandboxcfg.Read(sandboxcfg.Path(rootA), toolchainsRoot(root))
-	if cfg.SearchMode != "none" || !cfg.UseProxy || cfg.UseStt {
+	if cfg.SearchMode != "none" || !cfg.UseProxy || cfg.UseStt ||
+		cfg.UseWebsearch || cfg.UseSearxng {
 		p.reasonf("second edit lost the first edit's values (or re-imposed stt): %+v", cfg)
 	}
 
 	// Validation refusals write nothing (the ADR-0026 exclusions start.sh
 	// hard-exits on).
 	before := cfg
-	post(s.URL()+"workspaces/mural/settings", map[string]string{"search_mode": "searxng"})
+	post(s.URL()+"workspaces/mural/settings", map[string]string{"use_searxng": "on", "use_searxng_present": "1"})
 	cfg, _ = sandboxcfg.Read(sandboxcfg.Path(rootA), toolchainsRoot(root))
 	if cfg.SearchMode != before.SearchMode {
 		p.reasonf("refused search_mode must not persist")

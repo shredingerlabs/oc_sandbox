@@ -9,8 +9,11 @@
 // chips + the toolchain multi-select prefilled from the stored set, the
 // derived bundle on exact member match, Custom read-only in Standard
 // with an Advanced hint, #208), Modes incl. the HIL row, Start option
-// triad, Proxy, Search mode triad (searxng preselected; an absent legacy
-// key still reads websearch). Rows the matrix hides are not rendered at
+// triad, Proxy, the Add Ons row directly after Modes (#228, ADR 0049:
+// dictation + OpenCode Websearch + SearXNG + Context7 switches —
+// dictation visible in both modes, the other three Advanced-only; the
+// row renders when any member is visible). Rows the matrix hides are
+// not rendered at
 // all — Standard hides, never re-imposes; the stored sandbox_config.json
 // stays the single truth, so cross-editing Standard↔Advanced in either
 // order just works. The first-run setup retry stays a link only (#161
@@ -132,11 +135,13 @@ type wsSettingsView struct {
 	ImageMissing   bool
 	PortingWarn    string // the §10 Dockerfile.custom porting gist ("" when the legacy file holds no uncommented stage)
 	Proxy          bool
-	SearchMode     string
 	Offline        bool
 	CBMUI          bool
 	HIL            bool
 	STT            bool
+	UseWebsearch   bool
+	UseSearxng     bool
+	UseContext7    bool
 
 	SettingsForm bool // ≥1 advanced row visible → the next-start form renders
 
@@ -313,7 +318,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
 
     {{if .SettingsForm}}
     <form class="settings-form" hx-post="{{.P}}workspaces/{{.Name}}/settings" hx-target="#ws-settings" hx-swap="outerHTML" data-draft-key="next-start">
-      {{if or (vis .Mode "proxy") (vis .Mode "search_mode") (vis .Mode "offline") (vis .Mode "cbm_ui") (vis .Mode "hil")}}
+      {{if or (vis .Mode "proxy") (vis .Mode "offline") (vis .Mode "cbm_ui") (vis .Mode "hil")}}
       <input type="hidden" name="modes_present" value="1">
       {{end}}
       {{if vis .Mode "edition"}}
@@ -335,7 +340,7 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
         <input type="hidden" name="toolchains_present" value="1">
       </div>
       {{end}}
-      {{if or (vis .Mode "proxy") (vis .Mode "offline") (vis .Mode "cbm_ui") (vis .Mode "hil") (vis .Mode "stt")}}
+      {{if or (vis .Mode "proxy") (vis .Mode "offline") (vis .Mode "cbm_ui") (vis .Mode "hil")}}
       <div class="row" data-row="modes">
         <span class="label">Modes</span>
         <span class="swgroup">
@@ -343,20 +348,20 @@ var wsSettingsTemplate = template.Must(template.New("wssettings").
           {{if vis .Mode "offline"}}<label class="switch">offline<input type="checkbox" name="offline" value="on" {{if .Offline}}checked{{end}}><i></i></label>{{end}}
           {{if vis .Mode "cbm_ui"}}<label class="switch">CBM-UI<input type="checkbox" name="cbm_ui" value="on" {{if .CBMUI}}checked{{end}}><i></i></label>{{end}}
           {{if vis .Mode "hil"}}<label class="switch">HIL<input type="checkbox" name="hil" value="on" {{if .HIL}}checked{{end}}><i></i></label>{{end}}
-          {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
         </span>
         <div class="field-hint">start.sh flags — apply on next start (presets, not pinning: the stored config stays the truth).</div>
       </div>
       {{end}}
-      {{if vis .Mode "search_mode"}}
-      <div class="row" data-row="search_mode">
-        <span class="label">Search mode</span>
-        <span class="edotsel">
-          <label>none<input type="radio" name="search_mode" value="none" {{if eq .SearchMode "none"}}checked{{end}}></label>
-          <label>websearch<input type="radio" name="search_mode" value="websearch" {{if eq .SearchMode "websearch"}}checked{{end}}></label>
-          <label>searxng<input type="radio" name="search_mode" value="searxng" {{if eq .SearchMode "searxng"}}checked{{end}}></label>
+      {{if or (vis .Mode "stt") (vis .Mode "websearch") (vis .Mode "searxng") (vis .Mode "context7")}}
+      <div class="row" data-row="addons">
+        <span class="label">Add Ons</span>
+        <span class="swgroup">
+          {{if vis .Mode "stt"}}<label class="switch">dictation<input type="checkbox" name="use_stt" value="on" {{if .STT}}checked{{end}}><i></i><input type="hidden" name="use_stt_present" value="1"></label>{{end}}
+          {{if vis .Mode "websearch"}}<label class="switch">OpenCode Websearch<input type="checkbox" name="use_websearch" value="on" {{if .UseWebsearch}}checked{{end}}><i></i><input type="hidden" name="use_websearch_present" value="1"></label>{{end}}
+          {{if vis .Mode "searxng"}}<label class="switch">SearXNG<input type="checkbox" name="use_searxng" value="on" {{if .UseSearxng}}checked{{end}}><i></i><input type="hidden" name="use_searxng_present" value="1"></label>{{end}}
+          {{if vis .Mode "context7"}}<label class="switch">Context7<input type="checkbox" name="use_context7" value="on" {{if .UseContext7}}checked{{end}}><i></i><input type="hidden" name="use_context7_present" value="1"></label>{{end}}
         </span>
-        <span class="field-hint">SearXNG runs as a companion service</span>
+        <div class="field-hint">OpenCode Websearch is the OpenCode built-in — not available in Pi. SearXNG runs as a companion service — it excludes the proxy and offline mode. Applies on next start.</div>
       </div>
       {{end}}
       <div class="actions"><button type="submit" class="btn">Save settings</button></div>
@@ -424,18 +429,20 @@ func (s *Server) handleWsSettingsGET(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleWsSettingsPost serves POST /workspaces/{name}/settings (§9):
-// the next-start values — toolchains, modes, start option, proxy,
-// search — persisted into the stored sandbox_config.json as ONE atomic
-// write (sandboxcfg.Rewrite, fixed-order). Only the fields the form
-// carries are applied (Standard hides rows and never re-imposes: hidden
-// rows post nothing); the merged write always starts from the stored
-// truth, so cross-editing Standard↔Advanced in either order just works.
-// The posted toolchain ids are validated against live discovery — the
-// write materializes the toolchains key and drops container_edition (§10:
-// that write IS the migration). Validations refuse what start.sh would
-// hard-exit on (ADR-0026); a refusal or a busy queue re-renders the
-// fragment with the message and writes nothing. Never live-apply: a
-// running container is not touched.
+// the next-start values — toolchains, modes, start option, proxy, the
+// add-on toggles — persisted into the stored sandbox_config.json as ONE
+// atomic write (sandboxcfg.Rewrite, fixed-order). Only the fields the
+// form carries are applied (Standard hides rows and never re-imposes:
+// hidden rows post nothing; each switch rides its own presence
+// sentinel); the merged write always starts from the stored truth, so
+// cross-editing Standard↔Advanced in either order just works. The save
+// materializes the three add-on booleans and drops the retired
+// search_mode key (the write IS the migration — a derived shim value
+// keeps legacy consumers green, #233 removes it). The posted toolchain
+// ids are validated against live discovery. Validations refuse what
+// start.sh would hard-exit on (ADR-0026); a refusal or a busy queue
+// re-renders the fragment with the message and writes nothing. Never
+// live-apply: a running container is not touched.
 func (s *Server) handleWsSettingsPost(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	ws, err := s.lookupWorkspace(name)
@@ -463,14 +470,16 @@ func (s *Server) handleWsSettingsPost(w http.ResponseWriter, r *http.Request) {
 	// merge unchanged — every settings write materializes toolchains and
 	// drops container_edition: that write IS the migration.
 	merged := sandboxcfg.Settings{
-		Toolchains:  cfg.Toolchains,
-		Modes:       cfg.ContainerModes,
-		StartOption: cfg.StartOption,
-		VCS:         cfg.VCSTracking,
-		AIProvider:  cfg.AIProvider,
-		UseProxy:    cfg.UseProxy,
-		UseStt:      cfg.UseStt,
-		SearchMode:  cfg.SearchMode,
+		Toolchains:   cfg.Toolchains,
+		Modes:        cfg.ContainerModes,
+		StartOption:  cfg.StartOption,
+		VCS:          cfg.VCSTracking,
+		AIProvider:   cfg.AIProvider,
+		UseProxy:     cfg.UseProxy,
+		UseStt:       cfg.UseStt,
+		UseWebsearch: cfg.UseWebsearch,
+		UseSearxng:   cfg.UseSearxng,
+		UseContext7:  cfg.UseContext7,
 	}
 	// The Toolchains row's multi-select is the posted truth (WP-4): the
 	// bundle chips are client-side presets over it. The presence sentinel
@@ -512,12 +521,17 @@ func (s *Server) handleWsSettingsPost(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("use_stt_present") == "1" {
 		merged.UseStt = r.PostFormValue("use_stt") == "on"
 	}
-	if v := r.PostFormValue("search_mode"); v != "" {
-		if !sandboxcfg.ValidSearchMode(v) {
-			s.renderWsSettingsScreen(w, name, "invalid search mode", nil)
-			return
-		}
-		merged.SearchMode = v
+	// The Add Ons toggles (#228, ADR 0049) ride the same per-switch
+	// sentinel pattern: a Standard-hidden member posts nothing and never
+	// re-imposes; a rendered one persists checked or unchecked.
+	if r.PostFormValue("use_websearch_present") == "1" {
+		merged.UseWebsearch = r.PostFormValue("use_websearch") == "on"
+	}
+	if r.PostFormValue("use_searxng_present") == "1" {
+		merged.UseSearxng = r.PostFormValue("use_searxng") == "on"
+	}
+	if r.PostFormValue("use_context7_present") == "1" {
+		merged.UseContext7 = r.PostFormValue("use_context7") == "on"
 	}
 	if r.PostFormValue("modes_present") == "1" { // the modes row rendered
 		offline := r.PostFormValue("offline") == "on"
@@ -546,7 +560,11 @@ func (s *Server) handleWsSettingsPost(w http.ResponseWriter, r *http.Request) {
 		s.renderWsSettingsScreen(w, name, "offline and cbm_ui are mutually exclusive — fix settings first", nil)
 		return
 	}
-	if merged.SearchMode == sandboxcfg.SearchSearxng && (merged.UseProxy || offline) {
+	// The SearXNG toggle keeps the ADR-0026 exclusions (both search
+	// toggles on is legal — parallel search; both-off + proxy is legal):
+	// searxng on with the proxy or offline mode is refused exactly as
+	// start.sh hard-exits on it.
+	if merged.UseSearxng && (merged.UseProxy || offline) {
 		s.renderWsSettingsScreen(w, name, "SearXNG needs network — it excludes the proxy and offline mode", nil)
 		return
 	}
@@ -954,7 +972,8 @@ func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg stri
 		Error:        errMsg,
 		PresetsHint:  PresetsHint,
 		TrackerKinds: catalogs.TrackerKinds,
-		SearchMode:   sandboxcfg.SearchWebsearch, // absent legacy key reads websearch (§6)
+		UseWebsearch: true, // absent-legacy read: websearch on (§6)
+		UseContext7:  true, // absent use_context7 reads ON (ADR 0049)
 	}
 	if cfgErr == nil {
 		// The legacy edition name feeds the image check and the unresolved
@@ -962,7 +981,9 @@ func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg stri
 		// stored set (the identity surfaces re-key fully in #207).
 		v.Legacy = cfg.LegacyEdition
 		v.Proxy = cfg.UseProxy
-		v.SearchMode = cfg.SearchMode
+		v.UseWebsearch = cfg.UseWebsearch
+		v.UseSearxng = cfg.UseSearxng
+		v.UseContext7 = cfg.UseContext7
 		v.VCSTrackingSt = cfg.VCSTracking
 		v.Running = ws.ContainerStatus == "running"
 		v.STT = cfg.UseStt
@@ -1025,7 +1046,7 @@ func (s *Server) renderWsSettingsScreen(w http.ResponseWriter, name, errMsg stri
 	// Advanced rows: the Toolchains row derives from live discovery (never
 	// cached); the image marker mirrors the next-start rules (unchanged —
 	// the start op refuses a missing image).
-	for _, k := range []string{"edition", "start_option", "proxy", "search_mode", "offline", "cbm_ui", "hil", "stt"} {
+	for _, k := range []string{"edition", "start_option", "proxy", "websearch", "searxng", "context7", "offline", "cbm_ui", "hil", "stt"} {
 		if visRow(mode, k) {
 			v.SettingsForm = true
 			if k == "edition" && v.Legacy != "" {

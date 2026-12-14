@@ -186,9 +186,9 @@ func TestAddOnLegacyRead(t *testing.T) {
 // ticket); the shim write is temporary (#233 removes it).
 func TestRewriteMaterializesAddOns(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		ws, sx, cx   bool
-		wantMode     string
+		name       string
+		ws, sx, cx bool
+		wantMode   string
 	}{
 		{"both off", false, false, true, "none"},
 		{"websearch only", true, false, true, "websearch"},

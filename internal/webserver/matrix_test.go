@@ -23,22 +23,29 @@ var matrixCases = []struct {
 	wantHidden []string
 	wantHint   bool
 }{
+	// Workspace Settings Add Ons (ADR 0049, #228): the dictation switch
+	// leaves the Modes row into the Add Ons row (directly after Modes,
+	// rendered when any member is visible); the three search/Context7
+	// switches are Advanced-only. The retired search_mode rows die on
+	// both screens — the wizard's Add Ons row is ticket #231's.
 	{"ws-settings", config.DisplayStandard,
 		[]string{"stt"}, // dictation shows in both modes (ADR-0036 amendment)
-		[]string{"edition", "proxy", "search_mode", "offline", "cbm_ui", "hil"},
+		[]string{"edition", "proxy", "websearch", "searxng", "context7", "offline", "cbm_ui", "hil"},
 		true},
 	{"ws-settings", config.DisplayAdvanced,
-		[]string{"edition", "proxy", "search_mode", "offline", "cbm_ui", "hil", "stt"},
+		[]string{"edition", "proxy", "websearch", "searxng", "context7", "offline", "cbm_ui", "hil", "stt"},
 		nil, false},
 	// New Workspace wizard (#156, §6): Standard hides the preset rows and
 	// the toolchain multi-select (the bundle row and the dictation row
-	// stay Standard-visible), Advanced reveals them all.
+	// stay Standard-visible), Advanced reveals them all. The retired
+	// search_mode row is removed (#228) — its Add Ons replacement is
+	// #231's, so the §6 search preset rides absent fields for now.
 	{"ws-new", config.DisplayStandard,
 		[]string{"stt"},
-		[]string{"proxy", "search_mode", "offline", "cbm_ui", "hil", "toolchains"},
+		[]string{"proxy", "offline", "cbm_ui", "hil", "toolchains"},
 		true},
 	{"ws-new", config.DisplayAdvanced,
-		[]string{"proxy", "search_mode", "offline", "cbm_ui", "hil", "stt", "toolchains"},
+		[]string{"proxy", "offline", "cbm_ui", "hil", "stt", "toolchains"},
 		nil, false},
 }
 
@@ -71,7 +78,7 @@ func TestMatrixDefaultOpenAndModeFallback(t *testing.T) {
 	if !RowVisible(config.DisplayAdvanced, "ws-settings", "ai_provider") {
 		t.Error("unregistered row must stay visible in Advanced")
 	}
-	if RowVisible("bogus", "ws-settings", "search_mode") {
+	if RowVisible("bogus", "ws-settings", "proxy") {
 		t.Error("unknown mode must behave as Standard (hidden advanced-only row)")
 	}
 }
@@ -124,11 +131,11 @@ func TestPresetsNotPinningModeSwitchNeverTouchesWorkspaceConfig(t *testing.T) {
 
 	// The view-only matrix: hidden in Standard, revealed in Advanced —
 	// with the stored values intact either way.
-	if RowVisible(config.DisplayStandard, "ws-settings", "search_mode") ||
+	if RowVisible(config.DisplayStandard, "ws-settings", "websearch") ||
 		RowVisible(config.DisplayStandard, "ws-settings", "proxy") {
 		t.Error("Standard must hide advanced-only rows")
 	}
-	if !RowVisible(config.DisplayAdvanced, "ws-settings", "search_mode") ||
+	if !RowVisible(config.DisplayAdvanced, "ws-settings", "websearch") ||
 		!RowVisible(config.DisplayAdvanced, "ws-settings", "proxy") {
 		t.Error("Advanced must reveal stored values")
 	}
