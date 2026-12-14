@@ -1019,6 +1019,41 @@ func TestContainersRowDerivedIdentity(t *testing.T) {
 	}
 }
 
+// The empty set's Set line is honest on the containers screen too
+// (#226): the label reads "base", the kind rides the subtitle
+// ("base only — chat kind") and the letter tile's hue.
+func TestContainersRowBaseOnlySet(t *testing.T) {
+	reg, roots := fixtureRegistry(t, "alpha", "beta")
+	writeRawConfig(t, roots["alpha"], `{
+  "toolchains": [],
+  "workspace_kind": "chat",
+  "container_modes": [],
+  "start_option": "web",
+  "search_mode": "websearch",
+  "version": "2.0"
+}`)
+	writeRawConfig(t, roots["beta"], `{
+  "toolchains": [],
+  "workspace_kind": "pkm",
+  "container_modes": [],
+  "start_option": "web",
+  "search_mode": "websearch",
+  "version": "2.0"
+}`)
+	run := fakePodman(nil, nil, nil, nil, nil)
+	s := depsServer(t, run, reg)
+
+	doc := body(t, get(t, s.URL()+"containers"))
+	for _, want := range []string{
+		`<span class="unit-sub" title="base only — chat kind">base</span>`,
+		`<span class="unit-sub" title="base only — pkm kind">base</span>`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("containers screen missing %q:\n%s", want, doc)
+		}
+	}
+}
+
 // The §10 unresolved refusal re-checked at op time (WP-10, #213's
 // cross-surface pass): a config that resolved at confirm time may read
 // unresolved when the queued op runs (the file is live, re-read fresh)

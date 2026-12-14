@@ -349,21 +349,32 @@ func TestNewWorkspaceFormStandard(t *testing.T) {
 	}
 }
 
-// The bundle row (spec §9 WP-3): the 9 manifest bundles as chips, chat
-// and pkm rendered "base only", the Custom chip unpressed on the
-// default selection.
+// The bundle row (spec §9 WP-3): the non-empty manifest bundles as
+// chips, the two ∅ legacy aliases (chat/pkm) collapsed into exactly one
+// "base" chip with the empty-member payload (#226), the Custom chip
+// unpressed on the default selection.
 func TestNewWorkspaceBundleRow(t *testing.T) {
 	f := newCreateFixture(t, imageExistsScript(true))
 	resp, _ := http.Get(f.s.URL() + "workspaces/new")
 	doc := readAll(t, resp)
 	resp.Body.Close()
-	for _, name := range []string{"chat", "embedded", "latex", "matlab", "pkm", "ros2", "swdev", "web", "writing"} {
+	for _, name := range []string{"base", "embedded", "latex", "matlab", "ros2", "swdev", "web", "writing"} {
 		if !strings.Contains(doc, `data-bundle="`+name+`"`) {
 			t.Errorf("bundle row misses the %q chip", name)
 		}
 	}
-	if n := strings.Count(doc, "(base only)"); n != 2 {
-		t.Errorf("base-only markers = %d, want 2 (chat, pkm)", n)
+	// exactly one base chip, the empty payload (it presses on the empty
+	// selection like any matched bundle chip)
+	if n := strings.Count(doc, `data-bundle="base"`); n != 1 {
+		t.Errorf("base chips = %d, want 1", n)
+	}
+	if !strings.Contains(doc, `data-bundle="base" data-members="" aria-pressed="false"`) {
+		t.Errorf("the base chip must carry the empty-member payload:\n%s", doc)
+	}
+	for _, gone := range []string{`data-bundle="chat"`, `data-bundle="pkm"`, "(base only)"} {
+		if strings.Contains(doc, gone) {
+			t.Errorf("the duplicated empty chips are gone (#226): found %q", gone)
+		}
 	}
 	if strings.Contains(doc, `data-bundle="custom" aria-pressed="true"`) {
 		t.Error("the default bundle selection must not read Custom")
@@ -385,8 +396,10 @@ func TestNewWorkspaceBundleMissingMember(t *testing.T) {
 	if strings.Contains(doc, `data-bundle="swdev" data-members="" aria-pressed="true"`) {
 		t.Error("a missing-member bundle must not be preselectable")
 	}
-	if !strings.Contains(doc, `data-bundle="chat" data-members="" aria-pressed="true"`) {
-		t.Error("the preselect must fall to the first valid bundle (chat)")
+	// the preselect falls to the first valid bundle (chat, ∅) — the
+	// base chip stands for it and presses on the empty selection
+	if !strings.Contains(doc, `data-bundle="base" data-members="" aria-pressed="true"`) {
+		t.Error("the preselect must fall to the first valid bundle (∅ — base)")
 	}
 }
 

@@ -4,7 +4,8 @@
 // action rows. The card identity is derived (toolchain-sets WP-5): the
 // chip shows the bundle whose members exactly match the stored set,
 // else Custom, with the member list as its tooltip — one generic glyph,
-// the neutral accent.
+// the neutral accent. The empty resolved set reads "base" (#226): the
+// kind rides the hue and the subtitle, never the label.
 // Open honors the §6 matrix: Standard always leads into web (no
 // terminal buttons); Advanced keeps the single Open button honoring the
 // configured start option plus the console/OpenCode/Web access rows.
@@ -59,18 +60,33 @@ var bundleHues = map[string]string{
 }
 
 // setIdentityFor derives a stored config's identity against the
-// manifest bundle map: exact member-match (canonical sorted comparison)
-// picks the bundle name; a selection matching several bundles (the
-// empty set matches chat and pkm) prefers the legacy edition name, then
-// the workspace kind, then the first bundle in canonical order. An
-// unresolved config (§10) shows Custom with the refusal reason as its
-// subtitle — the card stays up, nothing destroyed.
+// manifest bundle map: the empty resolved set is base (#226, before
+// matching — the ∅ aliases chat/pkm never name it); an exact
+// member-match (canonical sorted comparison) picks the bundle name; a
+// selection matching several bundles prefers the legacy edition name,
+// then the workspace kind, then the first bundle in canonical order.
+// An unresolved config (§10) shows Custom with the refusal reason as
+// its subtitle — the card stays up, nothing destroyed.
 func setIdentityFor(cfg sandboxcfg.Config, toolchainsRoot, workspaceKind string) setIdentity {
 	if !cfg.Resolved {
 		if cfg.LegacyEdition != "" {
 			return setIdentity{Label: "Custom", Subtitle: "stored edition '" + cfg.LegacyEdition + "' maps to no bundle"}
 		}
 		return setIdentity{Label: "Custom", Subtitle: "no stored toolchain selection — choose toolchains"}
+	}
+	// #226: the empty resolved set is base — named before bundle
+	// matching. The ∅ selection exactly matches both legacy aliases
+	// (chat and pkm) and the first-bundle fallback below showed a code
+	// workspace a "chat" chip it never chose; the kind stays visible
+	// through the tile hue and the subtitle, the label never names it.
+	if len(cfg.Toolchains) == 0 {
+		subtitle, hue := "base only", ""
+		switch workspaceKind {
+		case "chat", "pkm":
+			subtitle = "base only — " + workspaceKind + " kind"
+			hue = bundleHues[workspaceKind]
+		}
+		return setIdentity{Label: "base", Subtitle: subtitle, Hue: hue}
 	}
 	var matches []string
 	bundles := discovery.ManifestBundles(toolchainsRoot)
@@ -95,15 +111,12 @@ func setIdentityFor(cfg sandboxcfg.Config, toolchainsRoot, workspaceKind string)
 			label = matches[0]
 		}
 	}
-	subtitle := "base only"
-	if n := len(cfg.Toolchains); n > 0 {
-		subtitle = strconv.Itoa(n) + " toolchains: " + strings.Join(cfg.Toolchains, ", ")
-	}
+	// (the ∅ case returned above — here the set is non-empty)
+	subtitle := strconv.Itoa(len(cfg.Toolchains)) + " toolchains: " + strings.Join(cfg.Toolchains, ", ")
 	// The hue rides the same disambiguation as the label: the bundle the
-	// selection was named with tints the tile — the empty set matches
-	// chat and pkm, the legacy edition/kind preference names one of
-	// them (spec §9 WP-5: hue from the matching bundle, else the
-	// neutral accent).
+	// selection was named with tints the tile — the legacy edition/kind
+	// preference names one of the matching bundles (spec §9 WP-5: hue
+	// from the matching bundle, else the neutral accent).
 	return setIdentity{Label: label, Subtitle: subtitle, Hue: bundleHues[label]}
 }
 

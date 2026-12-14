@@ -153,7 +153,7 @@ The fine-grained installable unit of the image system (ADR 0042): one language/e
 _Avoid_: feature (the devcontainer term), package, edition (the superseded bundle-era noun for a unit).
 
 **toolchain set**:
-A workspace's own selection of toolchains, stored as `toolchains: []` in sandbox_config.json — the only stored truth (ADR 0042); the array is semantically unordered and the canonical order (alphabetical by id) is derived at every use, never stored. Each set composes one workspace image; chat/pkm kinds store the empty set (base only).
+A workspace's own selection of toolchains, stored as `toolchains: []` in sandbox_config.json — the only stored truth (ADR 0042); the array is semantically unordered and the canonical order (alphabetical by id) is derived at every use, never stored. Each set composes one workspace image; chat/pkm kinds store the empty set (base only). The WebUI renders the empty set as **base** everywhere (#226): the card chip, the wizard's and Workspace Settings' one base chip, with the workspace kind riding the hue and the "base only — <kind> kind" subtitle; `chat`/`pkm` persist in the manifest as legacy aliases only.
 _Avoid_: container edition (the superseded stored value), edition config, per-workspace edition.
 
 **edition**:

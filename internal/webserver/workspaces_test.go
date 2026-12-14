@@ -361,22 +361,43 @@ func TestWorkspacesCardUnresolved(t *testing.T) {
 	}
 }
 
-// The empty set is base only: a pkm-kind workspace derives its pkm
-// bundle, chat derives chat — the empty selection exactly matches both,
-// the workspace kind disambiguates.
+// The empty set is base: the chip reads "base" regardless of workspace
+// kind or legacy edition (#226) — the empty selection exactly matches
+// both chat and pkm, and the old first-bundle fallback showed a code
+// workspace a "chat" chip it never chose. The kind rides the subtitle:
+// "base only — chat kind" / "base only — pkm kind", code keeps the
+// plain "base only".
 func TestWorkspacesCardBaseOnly(t *testing.T) {
 	home := t.TempDir()
-	seedWorkspace(t, home, "wiki", "pkm", nil)
-	seedWorkspace(t, home, "chatty", "chat", nil)
+	root := seedWorkspace(t, home, "wiki", "base", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(root), "workspace_kind", "pkm"); err != nil {
+		t.Fatalf("patch kind: %v", err)
+	}
+	root = seedWorkspace(t, home, "chatty", "base", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(root), "workspace_kind", "chat"); err != nil {
+		t.Fatalf("patch kind: %v", err)
+	}
+	// the legacy editions (both kinds absent → code): the stored
+	// chat edition used to surface as the chat chip (#226 regression)
+	seedWorkspace(t, home, "plain", "base", nil)
+	seedWorkspace(t, home, "legacy-chat", "chat", nil)
+
 	s := startFixtureServer(t, home)
 	doc := body(t, get(t, s.URL()+"workspaces"))
 	for _, want := range []string{
-		`>pkm</span>`,
-		`>chat</span>`,
-		`title="base only"`,
+		`title="base only — pkm kind"`,
+		`title="base only — chat kind"`,
 	} {
 		if !strings.Contains(doc, want) {
-			t.Fatalf("base-only cards missing %q:\n%s", want, doc)
+			t.Fatalf("base-only card missing %q:\n%s", want, doc)
+		}
+	}
+	if n := strings.Count(doc, `>base</span>`); n != 4 {
+		t.Fatalf("base chip count = %d, want 4 (every empty set, any kind or edition):\n%s", n, doc)
+	}
+	for _, banned := range []string{`>pkm</span>`, `>chat</span>`} {
+		if strings.Contains(doc, banned) {
+			t.Fatalf("an empty set must not render the %s chip:\n%s", banned, doc)
 		}
 	}
 }
@@ -751,18 +772,24 @@ func TestWorkspacesEmpty(t *testing.T) {
 // The unresolved card keeps the workspace reachable (§10: nothing
 // destroyed) — covered by TestWorkspacesCardUnresolved.
 
-// The hue rides the same derivation as the label (WP-5, spec §9): the
-// matching bundle tints the tile — the empty set matches chat and pkm
-// and the legacy edition/kind preference disambiguates which one's hue
-// applies — and every unmatched or unresolved selection renders the
-// neutral accent.
+// The hue rides the kind on the empty set (WP-5, #226): a chat-kind
+// workspace tints with the chat bundle's hue, a pkm-kind one with the
+// pkm hue — the legacy editions (kind absent → code) and every other
+// selection render the neutral accent.
 func TestWorkspacesCardDerivedHue(t *testing.T) {
 	home := t.TempDir()
-	// legacy edition chat: the empty set matches chat and pkm — the
-	// stored edition names which bundle's hue applies
-	seedWorkspace(t, home, "chat-ed", "chat", nil)
-	// a workspace_kind disambiguates the other way (pkm kind)
-	seedWorkspace(t, home, "pkm-kind", "pkm", nil)
+	// the empty set: the kind names which bundle's hue applies
+	root := seedWorkspace(t, home, "chat-kind", "base", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(root), "workspace_kind", "chat"); err != nil {
+		t.Fatalf("patch kind: %v", err)
+	}
+	root = seedWorkspace(t, home, "pkm-kind", "base", nil)
+	if err := sandboxcfg.PatchString(home, sandboxcfg.Path(root), "workspace_kind", "pkm"); err != nil {
+		t.Fatalf("patch kind: %v", err)
+	}
+	// the legacy chat edition with no stored kind: the empty set reads
+	// base, the kind is code → the neutral accent (#226)
+	seedWorkspace(t, home, "legacy-chat", "chat", nil)
 	// a non-matching selection → Custom, the neutral accent
 	rootCustom := seedWorkspace(t, home, "custom", "swdev", nil)
 	custom := `{"toolchains": ["go", "fonts"], "container_modes": [], "start_option": "web", "ai_provider": "none", "search_mode": "websearch", "setup_complete": false, "version": "2.0"}`
@@ -773,15 +800,17 @@ func TestWorkspacesCardDerivedHue(t *testing.T) {
 	s := startFixtureServer(t, home)
 	doc := body(t, get(t, s.URL()+"workspaces"))
 	for _, want := range []string{
-		`data-ws="chat-ed" style="--ed:#0891b2"`,  // chat bundle's hue
-		`data-ws="pkm-kind" style="--ed:#db2777"`, // pkm bundle's hue
+		`data-ws="chat-kind" style="--ed:#0891b2"`, // the kind's bundle hue
+		`data-ws="pkm-kind" style="--ed:#db2777"`,
 	} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("card fragment missing %q", want)
 		}
 	}
-	customCard := doc[strings.Index(doc, `data-ws="custom"`):]
-	if strings.Contains(customCard[:strings.Index(customCard, "</article>")], "style=\"--ed:") {
-		t.Fatalf("a Custom selection must render the neutral accent:\n%s", customCard)
+	for _, card := range []string{"legacy-chat", "custom"} {
+		frag := doc[strings.Index(doc, `data-ws="`+card+`"`):]
+		if strings.Contains(frag[:strings.Index(frag, "</article>")], "style=\"--ed:") {
+			t.Fatalf("a %s card must render the neutral accent:\n%s", card, frag)
+		}
 	}
 }
