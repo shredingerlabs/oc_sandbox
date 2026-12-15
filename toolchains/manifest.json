@@ -1,0 +1,43 @@
+{
+  "bundles": {
+    "web": ["node-dev", "playwright", "mcp-tools"],
+    "embedded": ["go", "arm-embedded", "arduino", "platformio", "micropython", "picoscope", "pyvisa", "usb"],
+    "swdev": ["cpp", "rust", "java", "go"],
+    "matlab": ["octave", "python-science"],
+    "ros2": ["ros2"],
+    "writing": ["libreoffice", "pandoc", "fonts", "office-docs", "pdf-tools", "ocr"],
+    "latex": ["latex", "pdf-tools", "pandoc", "fonts", "python-science"],
+    "chat": [],
+    "pkm": []
+  },
+  "categories": {
+    "agents": {
+      "label": "Agents and MCP Tools",
+      "members": ["pi-agent", "mcp-tools"]
+    },
+    "software": {
+      "label": "Software toolchains",
+      "members": ["cpp", "go", "java", "node-dev", "rust"]
+    },
+    "scientific": {
+      "label": "Scientific computing",
+      "members": ["octave", "python-science"]
+    },
+    "embedded": {
+      "label": "Embedded & Robotics",
+      "members": ["arm-embedded", "arduino", "micropython", "platformio", "ros2"]
+    },
+    "bench": {
+      "label": "Bench setup and measuring",
+      "members": ["picoscope", "pyvisa", "usb"]
+    },
+    "documents": {
+      "label": "Documents tooling",
+      "members": ["fonts", "latex", "libreoffice", "ocr", "office-docs", "pandoc", "pdf-tools"]
+    },
+    "browser": {
+      "label": "Browser automation",
+      "members": ["playwright"]
+    }
+  }
+}
