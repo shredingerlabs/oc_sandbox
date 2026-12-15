@@ -60,7 +60,7 @@
 //                               opens/closes (the footer's "continues" state).
 
 import { spawn } from "node:child_process"
-import { statSync, unlink } from "node:fs"
+import { readFile, statSync, unlink } from "node:fs"
 
 export const RECORDING_CAP_MS = 300_000 // ~5 min auto-stop (ADR 0036, D4: constant)
 // WAV header (44 B) + 1 s of 16 kHz mono s16le. Below that the capture is
@@ -145,7 +145,6 @@ export function createParecordPort() {
 /** The `transcribe` port for createDictationController: multipart WAV POST
  * to the workspace's STT member (whisper.cpp /inference). */
 export async function postWavToStt({ url, file }) {
-  const { readFile } = await import("node:fs/promises")
   const form = new FormData()
   form.append("file", new Blob([await readFile(file)], { type: "audio/wav" }), "dictation.wav")
   form.append("response_format", "json")

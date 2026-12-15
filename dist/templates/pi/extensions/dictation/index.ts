@@ -46,12 +46,12 @@ type DialogSpec = {
   onClosed: () => void
 }
 
-type DialogResult = { type: "submit"; text: string } | { type: "discard" }
-
 /** The review dialog component: Pi's own CustomEditor (multiline editing,
  * app keybindings) under a title line. Escape discards via done(); Enter
- * is the editor's native submit. All interaction is forwarded from the
- * overlay component Pi focuses. */
+ * routes through the CURRENT spec's onSubmit WITHOUT resolving done() —
+ * the overlay stays mounted so a refused submit (segment in flight, agent
+ * busy) can be retried on the same dialog; the controller closes it via
+ * the dialog.close port when the send lands. */
 class ReviewDialog {
   private editor: InstanceType<typeof CustomEditor>
   constructor(
@@ -59,12 +59,12 @@ class ReviewDialog {
     theme: unknown,
     keybindings: unknown,
     initialText: string,
-    private state: { done: (result: DialogResult) => void; closed: boolean },
+    private state: { spec: DialogSpec; done: () => void; closed: boolean },
   ) {
     this.editor = new CustomEditor(tui as never, theme as never, keybindings as never)
     this.editor.setText(initialText)
     this.editor.onSubmit = (text: string) => {
-      if (!this.state.closed) this.state.done({ type: "submit", text })
+      if (!this.state.closed) this.state.spec.onSubmit(text)
     }
   }
   getText(): string {
@@ -90,7 +90,7 @@ class ReviewDialog {
   handleInput(data: string): void {
     if (this.state.closed) return
     if (matchesKey(data, "escape")) {
-      this.state.done({ type: "discard" })
+      this.state.done()
       return
     }
     this.editor.handleInput(data)
@@ -122,6 +122,16 @@ export default function (pi: ExtensionAPI) {
     void controller.toggle()
   }
 
+  // Shared entry for the shortcut and the /dictate command (identical bodies).
+  const handleToggle = (rawCtx: unknown) => {
+    const ctx = rawCtx as ExtCtx
+    if (ctx.mode && ctx.mode !== "tui") {
+      ctx.ui?.notify("Dictation requires interactive mode", "warning")
+      return
+    }
+    toggleDictation(ctx)
+  }
+
   // OSC52 clipboard write — the failure-only fallback (same semantics as
   // the OpenCode client; Pi's own copy path is not exposed to extensions).
   const writeClipboardOsc52 = (text: string): boolean => {
@@ -144,7 +154,7 @@ export default function (pi: ExtensionAPI) {
   type LiveDialog = {
     spec: DialogSpec
     dialog: ReviewDialog | null
-    done: ((result: DialogResult) => void) | null
+    done: (() => void) | null
     closed: boolean
   }
   let live: LiveDialog | null = null
@@ -160,7 +170,7 @@ export default function (pi: ExtensionAPI) {
     live = state
     void ctxRef.ui
       .custom(
-        (tui: unknown, theme: unknown, keybindings: unknown, done: (result: DialogResult) => void) => {
+        (tui: unknown, theme: unknown, keybindings: unknown, done: () => void) => {
           const dialog = new ReviewDialog(tui, theme, keybindings, spec.text, state)
           state.dialog = dialog
           state.done = done
@@ -168,12 +178,11 @@ export default function (pi: ExtensionAPI) {
         },
         { overlay: true, overlayOptions: { width: "80%", maxHeight: "60%" } },
       )
-      .then((result: DialogResult | undefined) => {
-        if (state.closed) return // the close port dismissed it — nothing to deliver
+      .then(() => {
+        if (state.closed) return // the close port dismissed it — onClosed already fired
         state.closed = true
         if (live === state) live = null
-        if (result?.type === "submit") state.spec.onSubmit(result.text)
-        else state.spec.onClosed()
+        state.spec.onClosed() // user esc: nothing is ever sent from here
       })
       .catch(() => {
         if (state.closed) return
@@ -191,16 +200,21 @@ export default function (pi: ExtensionAPI) {
     return { getText: () => state.dialog?.getText() ?? "" }
   }
 
+  // The close port — the host-close event (OpenCode: dialog.clear fires the
+  // show callback): the controller routes BOTH post-submit and empty-text
+  // closes through here, so spec.onClosed must fire exactly once, clearing
+  // the controller's dialog state for the next dictation.
   const closeReviewOverlay = () => {
-    if (live && !live.closed) {
-      live.closed = true
-      try {
-        live.done?.({ type: "discard" })
-      } catch {
-        // overlay already gone
-      }
-    }
+    const closing = live
     live = null
+    if (!closing || closing.closed) return
+    closing.closed = true
+    try {
+      closing.done?.()
+    } catch {
+      // overlay already gone
+    }
+    closing.spec.onClosed()
   }
 
   // --- footer status -----------------------------------------------------------
@@ -256,25 +270,11 @@ export default function (pi: ExtensionAPI) {
   // (keybindings.md) — /hotkeys is the live cross-check.
   pi.registerShortcut(DICTATION_KEYBIND, {
     description: "Dictate: start/stop recording",
-    handler: (rawCtx) => {
-      const ctx = rawCtx as ExtCtx
-      if (ctx.mode && ctx.mode !== "tui") {
-        ctx.ui?.notify("Dictation requires interactive mode", "warning")
-        return
-      }
-      toggleDictation(ctx)
-    },
+    handler: handleToggle,
   })
   pi.registerCommand("dictate", {
     description: "Dictate: start/stop recording",
-    handler: (_args: string, rawCtx: unknown) => {
-      const ctx = rawCtx as ExtCtx
-      if (ctx.mode && ctx.mode !== "tui") {
-        ctx.ui?.notify("Dictation requires interactive mode", "warning")
-        return
-      }
-      toggleDictation(ctx)
-    },
+    handler: (_args: string, ctx: unknown) => handleToggle(ctx),
   })
 
   // --- cleanup -------------------------------------------------------------------
@@ -283,14 +283,6 @@ export default function (pi: ExtensionAPI) {
   // active child + clears the cap timer) and dismiss a live review overlay.
   pi.on("session_shutdown", () => {
     controller.dispose()
-    if (live && !live.closed) {
-      live.closed = true
-      try {
-        live.done?.({ type: "discard" })
-      } catch {
-        // overlay already gone
-      }
-    }
-    live = null
+    closeReviewOverlay()
   })
 }
