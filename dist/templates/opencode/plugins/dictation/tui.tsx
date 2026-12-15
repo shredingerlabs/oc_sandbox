@@ -24,21 +24,7 @@
 
 import { Plugin } from "@opencode/plugin/tui"
 import { createSignal } from "solid-js"
-import { spawn } from "node:child_process"
-import { statSync, unlink } from "node:fs"
-import { createDictationController } from "./dictation.mjs"
-
-// parecord → 16 kHz mono s16le WAV (whisper-ready, no conversion); the
-// file argument (last position) is parecord's supported output form.
-const parecordArgs = (wavPath: string): string[] => [
-  "--file-format=wav",
-  "--format=s16le",
-  "--rate=16000",
-  "--channels=1",
-  wavPath,
-]
-
-const tmpWavPath = (): string => `/tmp/dictation-${process.pid}-${Date.now()}.wav`
+import { createDictationController, createParecordPort, postWavToStt } from "./dictation.mjs"
 
 /** Cursor offsets are measured in display width (as the host does via
  * Bun.stringWidth); ASCII length as fallback. */
@@ -59,78 +45,8 @@ export default Plugin.define({
 
     // --- port wiring ---------------------------------------------------------
 
-    const startParecord = () => {
-      const wavPath = tmpWavPath()
-      const child = spawn("parecord", parecordArgs(wavPath), {
-        stdio: ["ignore", "ignore", "pipe"],
-      })
-      let stderr = ""
-      child.stderr?.on("data", (data: Buffer) => {
-        if (stderr.length < 2048) stderr += data.toString()
-      })
-      let killEscalation: ReturnType<typeof setTimeout> | undefined
-      const done = new Promise<{ code: number; stderr: string }>((resolve, reject) => {
-        child.once("error", (error: Error) => reject(error)) // spawn failure (ENOENT etc.)
-        child.once("close", (code?: number) => {
-          if (killEscalation) clearTimeout(killEscalation)
-          resolve({ code: code ?? -1, stderr })
-        })
-      })
-      return {
-        path: wavPath,
-        done,
-        kill: () => {
-          // SIGTERM, not SIGKILL: parecord writes the WAV via libsndfile and
-          // only its exit path (signal handler → sf_close) patches the RIFF
-          // and data chunk size fields. SIGKILL leaves them unfinalized and
-          // whisper-server's decoder rejects the file → HTTP 400 on every
-          // transcription. Grace escalation to SIGKILL covers a kill arriving
-          // before parecord installs its signal handler.
-          try {
-            child.kill("SIGTERM")
-          } catch {
-            // already gone
-          }
-          killEscalation = setTimeout(() => {
-            try {
-              child.kill("SIGKILL")
-            } catch {
-              // already gone
-            }
-          }, 2000)
-        },
-        audioBytes: () => {
-          try {
-            return statSync(wavPath).size
-          } catch {
-            return 0
-          }
-        },
-        // Audio is persisted nowhere beyond the transcription request:
-        // best-effort unlink after transcription, success or failure.
-        discard: () => {
-          unlink(wavPath, () => {})
-        },
-      }
-    }
-
-    const postToStt = async ({ url, file }: { url: string; file: string }) => {
-      const { readFile } = await import("node:fs/promises")
-      const form = new FormData()
-      form.append("file", new Blob([await readFile(file)], { type: "audio/wav" }), "dictation.wav")
-      form.append("response_format", "json")
-      let response
-      try {
-        response = await fetch(url, { method: "POST", body: form })
-      } catch (error) {
-        const unreachable = new Error(error instanceof Error ? error.message : String(error))
-        ;(unreachable as Error & { kind?: string }).kind = "unreachable" // controller maps this distinctly
-        throw unreachable
-      }
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const data = (await response.json()) as { text?: unknown }
-      return { text: typeof data?.text === "string" ? data.text : "" }
-    }
+    // Recording + transcription come from the shared, client-agnostic ports
+    // in dictation.mjs (single source for every client shell).
 
     // The review dialog — voice-de's openReview, wired to the controller's
     // spec callbacks. Reads the edited text via the textarea ref's plainText
@@ -211,8 +127,8 @@ export default Plugin.define({
     }
 
     const controller = createDictationController({
-      record: { start: startParecord },
-      transcribe: postToStt,
+      record: createParecordPort(),
+      transcribe: postWavToStt,
       dialog: {
         open: openReviewDialog,
         close: () => ctx.ui.dialog.clear(),

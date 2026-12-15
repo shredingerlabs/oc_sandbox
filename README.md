@@ -20,9 +20,9 @@ A toolchain-set development sandbox running OpenCode in rootless Podman containe
   run side by side), plus the Context7 docs MCP (on by default, opt-out)
 - **Hardware in Loop (HIL) mode** — USB oscilloscope (PicoScope) and
   microcontroller device passthrough for HIL tests
-- **Dictation** — speak a prompt into the OpenCode TUI: per-workspace local
-  whisper.cpp server (`oc-stt`), transcript review before anything is sent,
-  browser sidecar page for web sessions
+- **Dictation** — speak a prompt into the OpenCode TUI or the Pi TUI:
+  per-workspace local whisper.cpp server (`oc-stt`), transcript review
+  before anything is sent, browser sidecar page for web sessions
 - **Workspace & git handling** — workspace wizard with VCS setup (GitHub, GitLab,
   own GitLab), hidden per-workspace token storage, git identity from the tracker
   catalog, in-container cloning
@@ -406,6 +406,20 @@ deliver (plugin-API drift after an update, or a terminal send failure), the
 transcript is copied to your clipboard (OSC52) with a paste toast instead.
 Nothing is auto-sent in either route.
 
+### In the Pi TUI (`ctrl+alt+s`)
+
+Workspaces whose toolchain set carries `pi-agent` get the same dictation in
+the **Pi** start-button TUI: `ctrl+alt+s` starts/stops recording, every stop
+transcribes and appends to the review dialog (segmented dictation, manual
+edits survive every append), `esc` discards everything, and nothing is ever
+sent without the explicit submit. Also reachable as **`/dictate`**. Submit
+follows Pi's own editor convention — **Enter submits**, `ctrl+enter`
+inserts a newline. Submitting while Pi is still working on a turn is
+refused with a toast; submit again when the turn has ended. The same
+failure fallback applies (clipboard OSC52 + paste toast). The recording
+state shows in the footer; the same degraded-input toasts as the OpenCode
+TUI apply.
+
 ### Web sessions (dictation sidecar)
 
 For OpenCode web sessions, the `oc-stt` member serves a small local page
@@ -452,8 +466,9 @@ nothing else — the flag is purely organizational.
 - **Language pinning**: edit the workspace's `.opencode_config/stt.json`
   (`{"language": "auto"}` by default; e.g. `"de"`), then restart the
   container — the value applies on next start only.
-- The `stt.json` file and the dictation plugin are re-seeded on every start
-  (update-safe; a pinned language is never overwritten).
+- The `stt.json` file, the OpenCode dictation plugin, and the Pi dictation
+  extension (Pi workspaces only) are re-seeded on every start (update-safe;
+  a pinned language is never overwritten).
 
 ## Legacy
 

@@ -44,16 +44,17 @@ already wired into the repo suites and listed at the bottom.
 | 26    | Segmented cap                   | The ~5-min cap applies per segment: a multi-segment dictation auto-stops each segment after ~5 min of its own recording, appends, and the dialog stays open | pending |
 | 27    | Failed segment retention        | Stop the `oc-stt` member between segments: the failed segment's transcription errors with a toast, the dialog keeps the earlier segments' text, and the next segment appends normally once the member is back                                                                                          | pending |
 | 28    | Sidecar append                  | Sidecar page: record → stop → transcript appears; record again → the new segment appends with a single space; empty segment appends nothing ("No speech recognized — nothing appended."); Copy yields the joined text                                                                                 | pending |
+| 29    | Segmented dictation (Pi TUI)    | pi-agent workspace, dictation on, Pi start button: `ctrl+alt+s` in the Pi TUI records (footer REC status), stop → review overlay opens with the transcript; a second segment appends (manual edits survive); Enter submits via sendUserMessage (nothing auto-sent); Esc discards everything; submit refused with a toast while a segment records and while a turn runs; `/dictate` fires the same toggle; overlay-path failure falls back to the OSC52 clipboard | pending |
 
 ## Machine-verified (already in the repo suites)
 
 | Item                                                                                                                                                                                     | Suite                                            | State              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------ |
 | `oc-stt` infra build vector (podman build, the start.sh parity — direct + smoke)                                                                                                           | `go test ./...` (webserver + smoke)              | pass               |
-| start.sh member run vector, pod-create publish, STT_URL, offline skip, socket cascade (all branches), seeding idempotence (stt.json, plugins, cli.json), language pin (mount + STT_LANG) | `bash tests/test-start.sh`                       | pass               |
+| start.sh member run vector, pod-create publish, STT_URL, offline skip, socket cascade (all branches), seeding idempotence (stt.json, plugins, cli.json, the Pi extension for pi-agent sets), language pin (mount + STT_LANG) | `bash tests/test-start.sh`                       | pass               |
 | Config semantics (Create OFF — ADR-0036 amendment, absent OFF), `--use_stt` argv carriers, restart-fingerprint flip, wizard row + preset + settings POST + matrix visibility (Standard shows the switch), summary mode lines, image rows                             | `go test ./...` (smoke + unit)                   | pass               |
 | Card mic button render (running && use_stt, mic · star · gear order) + stt-link live-port resolution and not-running refusal                                                                | `go test ./...` (webserver)                      | pass               |
-| Dictation controller state machine, cap (per segment), health check, error mapping, delivery flow (dialog open/submit/discard/retain/fallback, home-route session-create), segmented dictation (append to the live dialog with edits preserved, dialog-open press starts the next segment, esc discards everything, submit refused while recording, stale-onClosed guard, failed/empty segment retention) | `node --test tests/dictation/dictation.test.mjs` | pass (37)          |
+| Dictation controller state machine, cap (per segment), health check, error mapping, delivery flow (dialog open/submit/discard/retain/fallback, home-route session-create), segmented dictation (append to the live dialog with edits preserved, dialog-open press starts the next segment, esc discards everything, submit refused while recording, stale-onClosed guard, failed/empty segment retention) | `node --test tests/dictation/dictation.test.mjs` | pass (38)          |
 | Sidecar pure seam: WAV encoder (header from the actual sample rate, mono downmix), codec pick (webm/opus, mp4/AAC, none), transcript join (segmented append)                                                                                           | `node --test tests/dictation/sidecar.test.mjs`   | pass (11)          |
 
 ## Dist completeness
@@ -63,6 +64,7 @@ wholesale — `scripts/create-release.sh` publishes the tree as-is):
 
 - `dist/stt/Dockerfile`, `dist/stt/entrypoint.sh`, `dist/stt/public/{index.html,app.js}` — the oc-stt image + sidecar page
 - `dist/templates/opencode/plugins/dictation/{index.ts,tui.tsx,dictation.mjs}` — the TUI plugin (seeded by start.sh)
+- `dist/templates/pi/extensions/dictation/index.ts` — the Pi TUI extension (seeded by start.sh for pi-agent workspaces; the controller `dictation.mjs` is copied in from the OpenCode plugin dir)
 - `dist/scripts/start.sh` — `--use_stt` engine, socket cascade, seeding, language pin, the lazy `oc-stt` build (`podman build` from `dist/stt/Dockerfile`)
 
 Layout documented in `dist/README.md`. Verified 2026-11-16 (all files present

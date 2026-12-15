@@ -1206,6 +1206,36 @@ if [[ -e "$stt_json" || -e "$test_home/.opencode_config/plugins" ]]; then
 fi
 printf 'start stt seeding tests passed\n'
 
+# --- Pi dictation extension seeding (ADR-0036 Pi-client parity) ---------------------
+# pi-agent in the set + --use_stt: .pi_data/extensions/dictation is seeded
+# (index.ts + the controller dictation.mjs copied from the OpenCode
+# template dir — single source); the refresh overwrites our own files on
+# every start (update story); no seeding without --use_stt, and a non-Pi
+# workspace never grows a .pi_data/extensions dir.
+pi_ext_dir="$pi_root/.pi_data/extensions/dictation"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --use_stt --detach > /dev/null 2>&1; then
+  printf 'start script failed with mocked podman (pi-agent + use_stt)\n' >&2
+  exit 1
+fi
+[[ -f "$pi_ext_dir/index.ts" ]]
+[[ -f "$pi_ext_dir/dictation.mjs" ]]
+if [[ -e "$test_home/.pi_data/extensions" ]]; then
+  printf 'non-Pi use_stt start grew a .pi_data/extensions dir\n' >&2
+  exit 1
+fi
+printf 'stale' > "$pi_ext_dir/index.ts"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --use_stt --detach > /dev/null 2>&1
+[[ "$(cat "$pi_ext_dir/index.ts")" != "stale" ]]
+# Dictation-off Pi start: no extension seeding.
+rm -rf "$pi_root/.pi_data/extensions"
+bash "$PROJECT_ROOT/dist/scripts/start.sh" "$pi_root" --toolchains pi-agent --detach > /dev/null 2>&1
+if [[ -e "$pi_root/.pi_data/extensions" ]]; then
+  printf 'pi start without --use_stt seeded the dictation extension\n' >&2
+  exit 1
+fi
+printf 'start pi dictation seeding tests passed\n'
+
 # --- Dictation keybind: no cli.json seeding (D1 chord switch) -----------------------
 # dictation binds ctrl+alt+s (verified free against the stock defaults and
 # legacy-decodable, ADR 0036 D1 second amendment),

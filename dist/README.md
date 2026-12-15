@@ -53,6 +53,11 @@ dist/
     │   ├── skills/
     │   └── plugins/
     │       └── dictation/          <- TUI dictation plugin (index.ts, tui.tsx, dictation.mjs)
+    ├── pi/
+    │   └── extensions/
+    │       └── dictation/          <- Pi TUI dictation extension (index.ts; the
+    │                                   controller dictation.mjs is seeded from the
+    │                                   OpenCode plugin dir — single source)
     └── pkm/
         ├── AGENTS.md
         ├── .gitignore

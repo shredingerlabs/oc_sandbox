@@ -479,6 +479,18 @@ if $USE_STT; then
     mkdir -p "${CONFIG_DIR}/plugins"
     cp -r "${REPO_ROOT}/templates/opencode/plugins/dictation" "${CONFIG_DIR}/plugins/dictation"
   fi
+  # Pi client (ADR-0036 parity): seed the Pi dictation extension the same
+  # way, gated on the pi-agent set (the .pi_data mount condition — without
+  # it there is no agent dir to seed into). The controller dictation.mjs
+  # stays single-sourced in the OpenCode template dir; the Pi extension
+  # imports its own seeded copy. Same overwrite-our-own refresh semantics.
+  if ((${#PI_MOUNT_ARGS[@]} > 0)) && [[ -d "${REPO_ROOT}/templates/pi/extensions/dictation" ]]; then
+    rm -rf "${PI_DIR}/extensions/dictation"
+    mkdir -p "${PI_DIR}/extensions"
+    cp -r "${REPO_ROOT}/templates/pi/extensions/dictation" "${PI_DIR}/extensions/dictation"
+    cp "${REPO_ROOT}/templates/opencode/plugins/dictation/dictation.mjs" \
+      "${PI_DIR}/extensions/dictation/dictation.mjs"
+  fi
   # Keybind note (ADR 0036, D1): dictation binds ctrl+alt+s — verified
   # free against the shipped stock keybind defaults and legacy-decodable
   # (the earlier ctrl+t and ctrl+shift+s chords were retired: the latter
