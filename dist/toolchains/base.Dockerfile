@@ -46,7 +46,8 @@ RUN curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.6.6/op
     && chmod +x /usr/local/bin/opencode
 
 # --- codebase-memory-mcp (UI variant) — pinned ----------------------------------
-RUN curl -fsSL https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-ui-linux-amd64.tar.gz \
+# Portable (static) asset: the dynamic build needs glibc 2.43+, newer than noble's 2.39.
+RUN curl -fsSL https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/codebase-memory-mcp-ui-linux-amd64-portable.tar.gz \
         | tar xz -C /usr/local/bin codebase-memory-mcp \
     && chmod +x /usr/local/bin/codebase-memory-mcp
 

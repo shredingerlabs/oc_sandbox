@@ -351,7 +351,7 @@ if grep -qE '/latest(/|$)|releases/latest|api/v4/projects/gitlab-org' <<< "$code
 fi
 for pin in 'glab_1.140.0_linux_amd64' 'v1.140.0' \
            'releases/download/v2.6.6/opencode-linux-x64.tar.gz' \
-           'releases/download/v0.13.0/codebase-memory-mcp-ui-linux-amd64.tar.gz'; do
+           'releases/download/v0.13.0/codebase-memory-mcp-ui-linux-amd64-portable.tar.gz'; do
   grep -q "$pin" <<< "$code" || {
     printf 'base recipe lost a pin: %s\n' "$pin" >&2
     exit 1
