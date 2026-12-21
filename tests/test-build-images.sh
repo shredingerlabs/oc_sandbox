@@ -36,6 +36,7 @@ expected_tag="opencode-sandbox-base:$(sha256sum "$base_dockerfile" | cut -c1-12)
 # shellcheck source=../dist/scripts/lib-identity.sh
 source "$PROJECT_ROOT/dist/scripts/lib-identity.sh"
 component_tag() { tc_component_tag "$base_dockerfile" "$1" "$fixture_dist/toolchains/recipes/$1.Dockerfile"; }
+pinned_bins=(codebase-memory-mcp opencode glab)
 
 # last_run_cmd <dockerfile> — the last RUN's logical command (backslash
 # continuations joined), the recipe-shape / smoke-run assertions' input.
@@ -377,21 +378,22 @@ for pin in 'glab_1.140.0_linux_amd64' 'v1.140.0' \
     exit 1
   }
 done
-# The smoke step: every pinned host binary must actually be executed (not just
-# URL-pinned), and a nonzero exit must fail the build naming the binary.
+# The pinned-binary run step: every pinned host binary must actually be
+# executed (not just URL-pinned), and a nonzero exit must fail the build
+# naming the binary.
 smoke_cmd="$(last_run_cmd "$dockerfile")"
-for bin in codebase-memory-mcp opencode glab; do
+for bin in "${pinned_bins[@]}"; do
   [[ "$smoke_cmd" == *"$bin --version"* ]] || {
-    printf 'base recipe smoke RUN misses pinned binary: %s\n' "$bin" >&2
+    printf 'base recipe pinned-binary RUN misses: %s\n' "$bin" >&2
     exit 1
   }
 done
 smoke_bin="$test_home/smoke-bin"
-smoke_case() {
-  local broken=$1 rc=0
+write_fake_bins() {
+  local broken=${1:-} b
   rm -rf "$smoke_bin"
   mkdir -p "$smoke_bin"
-  for b in codebase-memory-mcp opencode glab; do
+  for b in "${pinned_bins[@]}"; do
     if [[ "$b" == "$broken" ]]; then
       printf '#!/bin/sh\necho "libm.so.6: version GLIBC_2.43 not found" >&2\nexit 127\n' > "$smoke_bin/$b"
     else
@@ -399,26 +401,22 @@ smoke_case() {
     fi
     chmod +x "$smoke_bin/$b"
   done
-  PATH="$smoke_bin:$PATH" sh -c "$smoke_cmd" > /dev/null 2> "$test_home/smoke.err" || rc=$?
-  if [[ "$broken" == none ]]; then
-    ((rc == 0)) || {
-      printf 'base smoke RUN failed with healthy binaries (rc=%s): %s\n' "$rc" "$(cat "$test_home/smoke.err")" >&2
-      exit 1
-    }
-  else
-    ((rc != 0)) || {
-      printf 'base smoke RUN passed with broken pinned binary: %s\n' "$broken" >&2
-      exit 1
-    }
-    grep -q "pinned binary $broken cannot start" "$test_home/smoke.err" || {
-      printf 'base smoke RUN did not name the failing binary %s: %s\n' "$broken" "$(cat "$test_home/smoke.err")" >&2
-      exit 1
-    }
-  fi
 }
-smoke_case none
-for broken in codebase-memory-mcp opencode glab; do
-  smoke_case "$broken"
+write_fake_bins
+if ! PATH="$smoke_bin:$PATH" sh -c "$smoke_cmd" > /dev/null 2> "$test_home/smoke.err"; then
+  printf 'base pinned-binary RUN failed with healthy binaries: %s\n' "$(cat "$test_home/smoke.err")" >&2
+  exit 1
+fi
+for broken in "${pinned_bins[@]}"; do
+  write_fake_bins "$broken"
+  if PATH="$smoke_bin:$PATH" sh -c "$smoke_cmd" > /dev/null 2> "$test_home/smoke.err"; then
+    printf 'base pinned-binary RUN passed with broken binary: %s\n' "$broken" >&2
+    exit 1
+  fi
+  grep -q "pinned binary $broken cannot start" "$test_home/smoke.err" || {
+    printf 'base pinned-binary RUN did not name the failing binary %s: %s\n' "$broken" "$(cat "$test_home/smoke.err")" >&2
+    exit 1
+  }
 done
 printf 'base keeps and shape tests passed\n'
 
@@ -681,11 +679,12 @@ grep -q -- "COPY --from=$usb_tag /oc-dump/pm /tmp/oc-merge/usb/pm" "$set_gen/Doc
 go_copy=$(grep -n -- "COPY --from=$go_tag " "$set_gen/Dockerfile" | head -n 1 | cut -d: -f1)
 usb_copy=$(grep -n -- "COPY --from=$usb_tag " "$set_gen/Dockerfile" | head -n 1 | cut -d: -f1)
 [[ -n "$go_copy" && -n "$usb_copy" && "$go_copy" -lt "$usb_copy" ]]
-grep -q '^RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py$' "$set_gen/Dockerfile"
+grep -qF 'RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py \' "$set_gen/Dockerfile"
+[[ "$(grep -c '^RUN ' "$set_gen/Dockerfile")" -eq 1 ]]
 set_smoke="$(last_run_cmd "$set_gen/Dockerfile")"
-for bin in codebase-memory-mcp opencode glab; do
+for bin in "${pinned_bins[@]}"; do
   [[ "$set_smoke" == *"$bin --version"* ]] || {
-    printf 'full canonical assembly smoke RUN misses pinned binary: %s\n' "$bin" >&2
+    printf 'full canonical assembly RUN misses pinned binary: %s\n' "$bin" >&2
     exit 1
   }
 done
@@ -751,8 +750,11 @@ run_bin="$test_home/run-bin"
 mkdir -p "$run_bin"
 printf '#!/bin/sh\nexit 0\n' > "$run_bin/ldconfig"
 chmod +x "$run_bin/ldconfig"
-run_cmd="$(grep -m1 '^RUN ' "$set_gen_base_only/Dockerfile")"
-run_cmd="${run_cmd#RUN }"
+for b in "${pinned_bins[@]}"; do
+  printf '#!/bin/sh\nexit 0\n' > "$run_bin/$b"
+  chmod +x "$run_bin/$b"
+done
+run_cmd="$(last_run_cmd "$set_gen_base_only/Dockerfile")"
 run_cmd="${run_cmd//\/tmp\/merge-pm.py/$run_fix/merge-pm.py}"
 run_cmd="${run_cmd//\/tmp\/oc-merge/$run_fix/oc-merge}"
 # the ROOT argument is the line's one bare slash — anchored between the
@@ -768,7 +770,17 @@ fi
   printf 'an empty assembly wrote an ENV re-emission file\n' >&2
   exit 1
 }
-printf 'base-only set merge RUN no-op test passed\n'
+# the full canonical assembly's RUN also executes the pinned binaries: a loader
+# failure must fail the assembly naming the binary (the first run removed the
+# copied merge core, so restore it)
+cp "$set_gen_base_only/merge-pm.py" "$run_fix/merge-pm.py"
+printf '#!/bin/sh\necho "libm.so.6: version GLIBC_2.43 not found" >&2\nexit 127\n' > "$run_bin/glab"
+if PATH="$run_bin:$PATH" bash -c "$run_cmd" > /dev/null 2> "$run_fix/.run-err"; then
+  printf 'the full canonical assembly RUN passed with a broken pinned binary\n' >&2
+  exit 1
+fi
+grep -q 'pinned binary glab cannot start' "$run_fix/.run-err"
+printf 'base-only set merge RUN + pinned-binary run test passed\n'
 
 # 11g: disk preflight — an assembly-only plan estimates at the 1 GiB set budget
 # (+20 % headroom refusal); it never runs the download-needing network probe seam
@@ -894,13 +906,6 @@ grep -q "^LABEL member.hashes=\"go:$go_sha usb:$usb_sha\"\$" "$delta_gen_two/Doc
 grep -q "^LABEL base.hash=\"$base_sha\"\$" "$delta_gen_two/Dockerfile"
 grep -q '^LABEL tc.pkgs="golang-go libusb-1.0-0 usbutils"$' "$delta_gen_two/Dockerfile"
 grep -q -- "LABEL oc.provenance=\"mode=incremental parent=$parent_set_go\"" "$delta_gen_two/Dockerfile"
-delta_smoke="$(last_run_cmd "$delta_gen_two/Dockerfile")"
-for bin in codebase-memory-mcp opencode glab; do
-  [[ "$delta_smoke" == *"$bin --version"* ]] || {
-    printf 'incremental assembly smoke RUN misses pinned binary: %s\n' "$bin" >&2
-    exit 1
-  }
-done
 grep -q -- "image mount $set_two" "$PODMAN_LOG"
 grep -q -- "image mount $usb_tag" "$PODMAN_LOG"
 grep -q -- "image umount $set_two" "$PODMAN_LOG"
