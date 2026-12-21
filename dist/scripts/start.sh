@@ -322,13 +322,6 @@ PI_DIR="${WORKSPACE_ROOT}/.pi_data"
 mkdir -p "$WORKSPACE_DIR" "$CONFIG_DIR" "$DATA_DIR" "$DATA_DIR/cache/opencode" "$STATE_DIR" "$SSH_DIR" "$GIT_DIR" "$GIT_DIR/gh-cli" "$GIT_DIR/glab-cli" "$CBM_DIR"
 chmod 700 "$SSH_DIR" "$GIT_DIR" "$STATE_DIR"
 
-# OpenCode v2 writes durable client preferences (model/favorites, prompt
-# history, TUI state) into $XDG_STATE_HOME/opencode, alongside runtime-only
-# artifacts that must not survive a fresh container. Keep everything else
-# (blacklist, not allowlist) and scrub only the known ephemeral entries.
-rm -rf -- "${STATE_DIR}/service.json" "${STATE_DIR}"/service-*.json \
-  "${STATE_DIR}/locks" "${STATE_DIR}/pty" "${STATE_DIR}/latest/locks"
-
 PI_MOUNT_ARGS=()
 for _id in "${TOOLCHAIN_IDS[@]}"; do
   if [[ "$_id" == "pi-agent" ]]; then
@@ -1046,6 +1039,14 @@ else
 fi
 
 # --- Container starten ---------------------------------------------------------
+# OpenCode v2 writes durable client preferences (model/favorites, prompt
+# history, TUI state) into $XDG_STATE_HOME/opencode, alongside runtime-only
+# artifacts that must not survive a fresh container. Scrub only the known
+# ephemeral entries (blacklist, not allowlist) after the old pod is gone and
+# before the new container starts; all other files survive.
+rm -rf -- "${STATE_DIR}/service.json" "${STATE_DIR}"/service-*.json \
+  "${STATE_DIR}/locks" "${STATE_DIR}/pty" "${STATE_DIR}/latest/locks"
+
 # v2 web: hostname/port are provisioned boot-independently into the
 # mounted service config (ADR 0024), so container start only needs
 # `service start`. The old `service set hostname/port` calls each stop a

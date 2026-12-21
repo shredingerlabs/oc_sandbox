@@ -21,6 +21,9 @@ case "$1 $2" in
     exit 0
     ;;
 esac
+if [[ -n "${PODMAN_STATE_SNAPSHOT:-}" && "$*" == *" --security-opt no-new-privileges "* ]]; then
+  find "$PODMAN_STATE_SNAPSHOT" -mindepth 1 -printf '%P\n' | sort > "${PODMAN_STATE_SNAPSHOT}.at-run"
+fi
 exit 0
 EOF
 chmod +x "$fake_bin/podman"
@@ -102,20 +105,29 @@ printf 'keep' > "$state_dir/prompt-history.jsonl"
 printf 'keep' > "$state_dir/latest/tui/state.json"
 printf 'keep' > "$state_dir/future-state.json"
 : > "$PODMAN_LOG"
-if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach >/dev/null 2>&1; then
+snapshot="$state_dir.at-run"
+if ! PODMAN_STATE_SNAPSHOT="$state_dir" bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach >/dev/null 2>&1; then
   printf 'start script failed with mocked podman (state cleanup)\n' >&2
   exit 1
 fi
+[[ -f "$snapshot" ]]
+# Scrubbed before the new container is created (snapshot at podman run).
+! grep -qx 'service.json' "$snapshot"
+! grep -qx 'service-dev.json' "$snapshot"
+! grep -qE '^(locks|pty|latest/locks)(/|$)' "$snapshot"
+grep -qx 'model.json' "$snapshot"
+grep -qx 'prompt-history.jsonl' "$snapshot"
+grep -qx 'latest/tui/state.json' "$snapshot"
+grep -qx 'future-state.json' "$snapshot"
 [[ "$(stat -c '%a' "$state_dir")" == "700" ]]
 [[ ! -e "$state_dir/service.json" ]]
 [[ ! -e "$state_dir/service-dev.json" ]]
 [[ ! -e "$state_dir/locks" ]]
 [[ ! -e "$state_dir/pty" ]]
 [[ ! -e "$state_dir/latest/locks" ]]
-[[ "$(cat "$state_dir/model.json")" == "keep" ]]
-[[ "$(cat "$state_dir/prompt-history.jsonl")" == "keep" ]]
-[[ "$(cat "$state_dir/latest/tui/state.json")" == "keep" ]]
-[[ "$(cat "$state_dir/future-state.json")" == "keep" ]]
+for kept in model.json prompt-history.jsonl latest/tui/state.json future-state.json; do
+  [[ "$(cat "$state_dir/$kept")" == "keep" ]]
+done
 
 # Repeated start on an already-clean state dir stays idempotent.
 : > "$PODMAN_LOG"
@@ -124,10 +136,9 @@ if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --d
   exit 1
 fi
 [[ "$(stat -c '%a' "$state_dir")" == "700" ]]
-[[ "$(cat "$state_dir/model.json")" == "keep" ]]
-[[ "$(cat "$state_dir/prompt-history.jsonl")" == "keep" ]]
-[[ "$(cat "$state_dir/latest/tui/state.json")" == "keep" ]]
-[[ "$(cat "$state_dir/future-state.json")" == "keep" ]]
+for kept in model.json prompt-history.jsonl latest/tui/state.json future-state.json; do
+  [[ "$(cat "$state_dir/$kept")" == "keep" ]]
+done
 printf 'start OpenCode state persistence tests passed\n'
 
 printf 'start networking and CBM port tests passed\n'
