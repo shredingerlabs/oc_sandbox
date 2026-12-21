@@ -1036,6 +1036,14 @@ if [[ -z "$stt_run_line" ]]; then
   printf 'no oc-stt pod member run\n' >&2
   exit 1
 fi
+# Every dictation-enabled start must refresh the oc-stt image: the sidecar
+# page and entrypoint are COPY layers, so building only when missing serves
+# a stale sidecar after an update (e.g. transcript overwrite instead of
+# append). The layer cache makes an unchanged rebuild cheap.
+if ! grep -q -- "build --network host -t oc-stt -f ${PROJECT_ROOT}/dist/stt/Dockerfile ${PROJECT_ROOT}/dist/stt/" "$PODMAN_LOG"; then
+  printf 'use_stt start did not build/update the oc-stt image when it already existed\n' >&2
+  exit 1
+fi
 if [[ "$stt_run_line" != *'run -d --pod opencode-sandbox-pod-'*' --name oc-stt-'* ]]; then
   printf 'stt member run missing --pod or per-pod name: %s\n' "$stt_run_line" >&2
   exit 1

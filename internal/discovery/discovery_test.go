@@ -119,6 +119,13 @@ func TestRunningContainersWithImages(t *testing.T) {
 func TestAllPodsCompoundStatus(t *testing.T) {
 	run := &cmdrun.Fake{Script: func(name string, args []string) (string, error) {
 		if name == "podman" {
+			// Pin the pod-ps field: pods.ListPodReporter has .Name,
+			// not the container-ps .Names — podman 4.9.3 rejects the
+			// call outright on .Names and every pod row read
+			// "missing" (discovery.go AllPods).
+			if !reflect.DeepEqual(args, []string{"pod", "ps", "--format", "{{.Name}}\t{{.Status}}"}) {
+				t.Fatalf("pod ps args = %v, want [pod ps --format {{.Name}}\\t{{.Status}}]", args)
+			}
 			return "opencode-sandbox-pod-aaa\tRunning, Scaled\n" +
 				"opencode-sandbox-pod-bbb\tDead, Missing cgroup manager\n" +
 				"unrelated-thing\tRunning\n", nil

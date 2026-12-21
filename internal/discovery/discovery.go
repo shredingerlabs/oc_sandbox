@@ -196,7 +196,10 @@ type PodState struct {
 // includes exited pods of gone workspaces. Errors yield an empty list
 // (podman-output based, like the podman ps adapters).
 func AllPods(run cmdrun.Runner) []PodState {
-	out, err := run.Output("podman", "pod", "ps", "--format", "{{.Names}}\t{{.Status}}")
+	// {{.Name}} — pod rows are pods.ListPodReporter, which has no .Names
+	// (that is the container-ps field): podman 4.9.3 rejects the pod-ps
+	// call outright and every pod row silently read "missing".
+	out, err := run.Output("podman", "pod", "ps", "--format", "{{.Name}}\t{{.Status}}")
 	if err != nil {
 		return nil
 	}

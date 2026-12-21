@@ -60,7 +60,8 @@
 //                               opens/closes (the footer's "continues" state).
 
 import { spawn } from "node:child_process"
-import { readFile, statSync, unlink } from "node:fs"
+import { statSync, unlink } from "node:fs"
+import { readFile } from "node:fs/promises"
 
 export const RECORDING_CAP_MS = 300_000 // ~5 min auto-stop (ADR 0036, D4: constant)
 // WAV header (44 B) + 1 s of 16 kHz mono s16le. Below that the capture is

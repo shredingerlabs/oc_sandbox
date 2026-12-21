@@ -458,7 +458,9 @@ nothing else — the flag is purely organizational.
 ### Operations notes
 
 - The `oc-stt` image joins **Images** (build and delete) like
-  `oc-searxng` (it is built lazily on the first dictation-enabled start too).
+  `oc-searxng`; it is rebuilt/updated on every dictation-enabled start
+  (layer cache makes an unchanged rebuild cheap) so updated entrypoint and
+  sidecar assets are never stale.
 - OpenCode and every other toolchain install is **pinned** in the recipes;
   new versions arrive via the update flow's recipe rewrites — rebuild after
   an update to pick them up, and **re-verify dictation after image

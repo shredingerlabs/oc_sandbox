@@ -54,7 +54,7 @@ already wired into the repo suites and listed at the bottom.
 | start.sh member run vector, pod-create publish, STT_URL, offline skip, socket cascade (all branches), seeding idempotence (stt.json, plugins, cli.json, the Pi extension for pi-agent sets), language pin (mount + STT_LANG) | `bash tests/test-start.sh`                       | pass               |
 | Config semantics (Create OFF — ADR-0036 amendment, absent OFF), `--use_stt` argv carriers, restart-fingerprint flip, wizard row + preset + settings POST + matrix visibility (Standard shows the switch), summary mode lines, image rows                             | `go test ./...` (smoke + unit)                   | pass               |
 | Card mic button render (running && use_stt, mic · star · gear order) + stt-link live-port resolution and not-running refusal                                                                | `go test ./...` (webserver)                      | pass               |
-| Dictation controller state machine, cap (per segment), health check, error mapping, delivery flow (dialog open/submit/discard/retain/fallback, home-route session-create), segmented dictation (append to the live dialog with edits preserved, dialog-open press starts the next segment, esc discards everything, submit refused while recording, stale-onClosed guard, failed/empty segment retention) | `node --test tests/dictation/dictation.test.mjs` | pass (38)          |
+| Dictation controller state machine, cap (per segment), health check, error mapping, delivery flow (dialog open/submit/discard/retain/fallback, home-route session-create), segmented dictation (append to the live dialog with edits preserved, dialog-open press starts the next segment, esc discards everything, submit refused while recording, stale-onClosed guard, failed/empty segment retention), `postWavToStt` multipart upload | `node --test tests/dictation/dictation.test.mjs` | pass (39)          |
 | Sidecar pure seam: WAV encoder (header from the actual sample rate, mono downmix), codec pick (webm/opus, mp4/AAC, none), transcript join (segmented append)                                                                                           | `node --test tests/dictation/sidecar.test.mjs`   | pass (11)          |
 
 ## Dist completeness
@@ -65,7 +65,7 @@ wholesale — `scripts/create-release.sh` publishes the tree as-is):
 - `dist/stt/Dockerfile`, `dist/stt/entrypoint.sh`, `dist/stt/public/{index.html,app.js}` — the oc-stt image + sidecar page
 - `dist/templates/opencode/plugins/dictation/{index.ts,tui.tsx,dictation.mjs}` — the TUI plugin (seeded by start.sh)
 - `dist/templates/pi/extensions/dictation/index.ts` — the Pi TUI extension (seeded by start.sh for pi-agent workspaces; the controller `dictation.mjs` is copied in from the OpenCode plugin dir)
-- `dist/scripts/start.sh` — `--use_stt` engine, socket cascade, seeding, language pin, the lazy `oc-stt` build (`podman build` from `dist/stt/Dockerfile`)
+- `dist/scripts/start.sh` — `--use_stt` engine, socket cascade, seeding, language pin, the per-start `oc-stt` image rebuild (`podman build` from `dist/stt/Dockerfile`)
 
 Layout documented in `dist/README.md`. Verified 2026-11-16 (all files present
 on the integration branch).

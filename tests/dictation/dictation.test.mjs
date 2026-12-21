@@ -15,9 +15,14 @@
 
 import test from "node:test"
 import assert from "node:assert/strict"
+import { createServer } from "node:http"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import {
   createDictationController,
+  postWavToStt,
   RECORDING_CAP_MS,
   MIN_CAPTURE_BYTES,
 } from "../../dist/templates/opencode/plugins/dictation/dictation.mjs"
@@ -970,4 +975,45 @@ test("the recording cap applies per segment", async () => {
   assert.equal(calls.transcribes.length, 2)
   assert.equal(calls.dialogOpens[1].text, "first bit second bit")
   assert.equal(controller.phase(), "idle")
+})
+
+test("postWavToStt uploads the recorded WAV as multipart and returns the transcript", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dictation-stt-"))
+  const file = join(dir, "segment.wav")
+  const wavBytes = Buffer.from("RIFF....WAVEfmt ")
+  writeFileSync(file, wavBytes)
+
+  let received
+  const server = createServer((req, res) => {
+    const chunks = []
+    req.on("data", (chunk) => chunks.push(chunk))
+    req.on("end", () => {
+      received = {
+        method: req.method,
+        url: req.url,
+        contentType: req.headers["content-type"] ?? "",
+        body: Buffer.concat(chunks).toString("latin1"),
+      }
+      res.writeHead(200, { "content-type": "application/json" })
+      res.end(JSON.stringify({ text: "hello from whisper" }))
+    })
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const { port } = server.address()
+  try {
+    const result = await postWavToStt({
+      url: `http://127.0.0.1:${port}/inference`,
+      file,
+    })
+    assert.deepEqual(result, { text: "hello from whisper" })
+    assert.equal(received.method, "POST")
+    assert.equal(received.url, "/inference")
+    assert.match(received.contentType, /^multipart\/form-data; boundary=/)
+    assert.match(received.body, /name="file"; filename="dictation\.wav"/)
+    assert.match(received.body, /name="response_format"\r\n\r\njson/)
+    assert.ok(received.body.includes(wavBytes.toString("latin1")))
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

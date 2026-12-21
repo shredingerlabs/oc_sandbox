@@ -46,6 +46,13 @@ type DialogSpec = {
   onClosed: () => void
 }
 
+// ctx.ui.custom's factory receives the full Theme (with fg); CustomEditor
+// expects an EditorTheme ({ borderColor, selectList }) — build it the same
+// way Pi's own extensions do (see examples/extensions/question.ts).
+type ExtTheme = {
+  fg: (token: string, text: string) => string
+}
+
 /** The review dialog component: Pi's own CustomEditor (multiline editing,
  * app keybindings) under a title line. Escape discards via done(); Enter
  * routes through the CURRENT spec's onSubmit WITHOUT resolving done() —
@@ -59,9 +66,20 @@ class ReviewDialog {
     theme: unknown,
     keybindings: unknown,
     initialText: string,
-    private state: { spec: DialogSpec; done: () => void; closed: boolean },
+    private state: { spec: DialogSpec; done: () => void; closed: boolean; onToggle: () => void },
   ) {
-    this.editor = new CustomEditor(tui as never, theme as never, keybindings as never)
+    const t = theme as ExtTheme
+    const editorTheme = {
+      borderColor: (text: string) => t.fg("borderMuted", text),
+      selectList: {
+        selectedPrefix: (text: string) => t.fg("accent", text),
+        selectedText: (text: string) => t.fg("accent", text),
+        description: (text: string) => t.fg("muted", text),
+        scrollInfo: (text: string) => t.fg("muted", text),
+        noMatch: (text: string) => t.fg("muted", text),
+      },
+    }
+    this.editor = new CustomEditor(tui as never, editorTheme as never, keybindings as never)
     this.editor.setText(initialText)
     this.editor.onSubmit = (text: string) => {
       if (!this.state.closed) this.state.spec.onSubmit(text)
@@ -89,6 +107,13 @@ class ReviewDialog {
   }
   handleInput(data: string): void {
     if (this.state.closed) return
+    // A focused overlay receives its own input; Pi only wires extension
+    // shortcuts onto the main editor, so the chord must be matched here to
+    // start/stop the next segment while the review dialog is open.
+    if (matchesKey(data, DICTATION_KEYBIND)) {
+      this.state.onToggle()
+      return
+    }
     if (matchesKey(data, "escape")) {
       this.state.done()
       return
@@ -156,6 +181,7 @@ export default function (pi: ExtensionAPI) {
     dialog: ReviewDialog | null
     done: (() => void) | null
     closed: boolean
+    onToggle: () => void
   }
   let live: LiveDialog | null = null
 
@@ -166,7 +192,13 @@ export default function (pi: ExtensionAPI) {
       live.dialog?.setText(spec.text)
       return { getText: () => live?.dialog?.getText() ?? "" }
     }
-    const state: LiveDialog = { spec, dialog: null, done: null, closed: false }
+    const state: LiveDialog = {
+      spec,
+      dialog: null,
+      done: null,
+      closed: false,
+      onToggle: () => void controller.toggle(),
+    }
     live = state
     void ctxRef.ui
       .custom(

@@ -1006,12 +1006,13 @@ if ! $OFFLINE; then
       oc-proxy
   fi
   if $USE_STT; then
-    # Lazy image build (searxng precedent): builds once on the host,
-    # whisper.cpp + model are baked into the image (no runtime download).
-    if ! podman image exists oc-stt 2>/dev/null; then
-      echo "==> Building the oc-stt image ..."
-      podman build --network host -t oc-stt -f "${REPO_ROOT}/stt/Dockerfile" "${REPO_ROOT}/stt/"
-    fi
+    # Rebuild/update on every STT start (proxy precedent): entrypoint.sh and
+    # public/ are COPY layers, so a build-only-when-missing image silently
+    # serves a stale sidecar page/entrypoint after an update (e.g. the old
+    # sidecar overwriting the transcript instead of appending). The layer
+    # cache makes an unchanged rebuild cheap; whisper.cpp + model stay baked.
+    echo "==> Building/updating the oc-stt image ..."
+    podman build --network host -t oc-stt -f "${REPO_ROOT}/stt/Dockerfile" "${REPO_ROOT}/stt/"
     STT_NAME="oc-stt-${SANDBOX_ID}"
     echo "==> Starting the oc-stt pod member (${STT_NAME}) ..."
     # Language pin (next-start apply, #168): STT_LANG was read once per
