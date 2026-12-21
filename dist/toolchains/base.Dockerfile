@@ -88,3 +88,14 @@ USER dev
 WORKDIR /home/dev/workspace
 
 RUN git config --global --add safe.directory /home/dev/workspace
+
+# --- Smoke-run the pinned host binaries -----------------------------------------
+# A download can succeed while the binary is unusable on the base OS (e.g. a
+# glibc-version or missing-shared-library loader error): run each pinned host
+# binary once so such breakage fails the build here, naming the failing one.
+RUN codebase-memory-mcp --version >/dev/null \
+        || { echo "pinned binary codebase-memory-mcp cannot start in the image (loader/shared-library error)" >&2; exit 1; } \
+    && opencode --version >/dev/null \
+        || { echo "pinned binary opencode cannot start in the image (loader/shared-library error)" >&2; exit 1; } \
+    && glab --version >/dev/null \
+        || { echo "pinned binary glab cannot start in the image (loader/shared-library error)" >&2; exit 1; }

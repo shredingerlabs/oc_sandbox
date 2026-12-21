@@ -698,6 +698,20 @@ _sanity_gate() {
   ((rc == 0))
 }
 
+# emit_smoke_run — the generated set Dockerfiles' pinned-binary smoke step:
+# run each pinned host binary once so loader/glibc breakage fails the assembly
+# build too (the base recipe carries the same check at its end), naming the
+# failing binary.
+emit_smoke_run() {
+  printf '%s\n' \
+    'RUN codebase-memory-mcp --version >/dev/null \' \
+    '        || { echo "pinned binary codebase-memory-mcp cannot start in the image (loader/shared-library error)" >&2; exit 1; } \' \
+    '    && opencode --version >/dev/null \' \
+    '        || { echo "pinned binary opencode cannot start in the image (loader/shared-library error)" >&2; exit 1; } \' \
+    '    && glab --version >/dev/null \' \
+    '        || { echo "pinned binary glab cannot start in the image (loader/shared-library error)" >&2; exit 1; }'
+}
+
 # generate_set <dir> <base-file> [<id> <recipe>]… — render the set Dockerfile
 # plus the merge core and the members' ENV staging files. Members arrive
 # canonically sorted by id (the caller's argument order is the render order).
@@ -759,6 +773,7 @@ generate_set() {
     # the staging tree is COPY-created per member — a zero-member set COPYs
     # nothing, so the RUN owns the mkdir (empty staging = no-op merge, §5)
     printf 'RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
+    emit_smoke_run
     printf 'USER dev\n'
     printf 'ENTRYPOINT ["/bin/bash","-l"]\n'
   } > "$dir/Dockerfile"
@@ -865,6 +880,7 @@ generate_set_delta() {
     # the same RUN grammar as the full canonical assembly (a delta stages ≥1
     # member so the mkdir is a no-op there — uniformity, not need)
     printf 'RUN mkdir -p /tmp/oc-merge && python3 /tmp/merge-pm.py /tmp/oc-merge / && ldconfig && rm -rf /tmp/oc-merge /tmp/merge-pm.py\n'
+    emit_smoke_run
     printf 'USER dev\n'
     printf 'ENTRYPOINT ["/bin/bash","-l"]\n'
   } > "$dir/Dockerfile"
