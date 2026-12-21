@@ -74,9 +74,16 @@ the sandbox to v2 in one flip:
   subcommands) — rebuild the edition image, then start.
 - v2 writes `service.json` into `~/.config/opencode` (the mounted
   `.opencode_config/`); the dynamic host port stays unrecorded in
-  sandbox_config.json/projects.json (smoke check intact). The service
-  registration in the XDG state dir is container-ephemeral — harmless. The
-  registration's directory is pinned container-wide
+  sandbox_config.json/projects.json (smoke check intact). The XDG state
+  directory (`$XDG_STATE_HOME/opencode`, pinned container-wide via
+  `-e XDG_STATE_HOME=/home/dev/.local/state`) holds both durable client
+  preferences (model/favorites, prompt history, TUI state) and
+  container-ephemeral service registration/locks/PTY files: it is persisted
+  per workspace in a narrow mount of the workspace root's
+  `.opencode_state/` (mode 0700), and start.sh scrubs only the known
+  runtime-only entries (`service.json`, `service-*.json`, `locks/`, `pty/`,
+  `latest/locks/`) before each container start so all other files survive
+  re-creation. The registration's directory is pinned container-wide
   (`-e XDG_STATE_HOME=/home/dev/.local/state`): the detached boot runs the
   daemon with `HOME=/home/dev/workspace` (cwd/project-picker fix), while
   every `podman exec` client (skills stage, `opencode pair`, console TUI)

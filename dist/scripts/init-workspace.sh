@@ -6,6 +6,7 @@
 #     workspace/            <- the actual repo (git clone / git init here)
 #     .opencode_config/     <- OpenCode config (persistent, per-workspace)
 #     .opencode_data/       <- OpenCode data incl. auth/credentials
+#     .opencode_state/      <- OpenCode client state (preferences, prompt history)
 #     .ssh_local/           <- SSH keys + config for this workspace
 #     .git_local/           <- git identity/settings + optional credentials
 #     .cbm_cache/           <- CBM graph database (persistent)
@@ -84,6 +85,7 @@ mkdir -p \
   "${WORKSPACE_ROOT}/workspace" \
   "${WORKSPACE_ROOT}/.opencode_config" \
   "${WORKSPACE_ROOT}/.opencode_data" \
+  "${WORKSPACE_ROOT}/.opencode_state" \
   "${WORKSPACE_ROOT}/.ssh_local" \
   "${WORKSPACE_ROOT}/.git_local" \
   "${WORKSPACE_ROOT}/.cbm_cache"
@@ -97,6 +99,7 @@ fi
 
 chmod 700 "${WORKSPACE_ROOT}/.ssh_local"
 chmod 700 "${WORKSPACE_ROOT}/.git_local"
+chmod 700 "${WORKSPACE_ROOT}/.opencode_state"
 
 if [[ -f "$TEMPLATE_SSH_CONFIG" ]]; then
   cp "$TEMPLATE_SSH_CONFIG" "${WORKSPACE_ROOT}/.ssh_local/config"
@@ -213,6 +216,7 @@ rm -rf "$TEMP_DIR"
 cat > "${WORKSPACE_ROOT}/.gitignore" <<'EOF'
 .opencode_config/
 .opencode_data/
+.opencode_state/
 .ssh_local/
 .git_local/
 .cbm_cache/

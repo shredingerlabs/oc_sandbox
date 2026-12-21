@@ -11,6 +11,7 @@
 #     workspace/          <- repo, mounted at /home/dev/workspace
 #     .opencode_config/    <- OpenCode config, persistent per workspace
 #     .opencode_data/       <- OpenCode data incl. auth/credentials and plugin cache
+#     .opencode_state/      <- OpenCode client state (preferences, prompt history)
 #     .ssh_local/           <- SSH keys + config for this workspace
 #     .git_local/           <- git identity/settings + optional credentials
 #     .cbm_cache/           <- CBM graph database (persistent)
@@ -308,6 +309,7 @@ WORKSPACE_ROOT="$(realpath "$WORKSPACE_ROOT")"
 WORKSPACE_DIR="${WORKSPACE_ROOT}/workspace"
 CONFIG_DIR="${WORKSPACE_ROOT}/.opencode_config"
 DATA_DIR="${WORKSPACE_ROOT}/.opencode_data"
+STATE_DIR="${WORKSPACE_ROOT}/.opencode_state"
 SSH_DIR="${WORKSPACE_ROOT}/.ssh_local"
 GIT_DIR="${WORKSPACE_ROOT}/.git_local"
 CBM_DIR="${WORKSPACE_ROOT}/.cbm_cache"
@@ -317,8 +319,15 @@ BASH_DIR="${WORKSPACE_ROOT}/.bash_local"
 # stays untouched.
 PI_DIR="${WORKSPACE_ROOT}/.pi_data"
 
-mkdir -p "$WORKSPACE_DIR" "$CONFIG_DIR" "$DATA_DIR" "$DATA_DIR/cache/opencode" "$SSH_DIR" "$GIT_DIR" "$GIT_DIR/gh-cli" "$GIT_DIR/glab-cli" "$CBM_DIR"
-chmod 700 "$SSH_DIR" "$GIT_DIR"
+mkdir -p "$WORKSPACE_DIR" "$CONFIG_DIR" "$DATA_DIR" "$DATA_DIR/cache/opencode" "$STATE_DIR" "$SSH_DIR" "$GIT_DIR" "$GIT_DIR/gh-cli" "$GIT_DIR/glab-cli" "$CBM_DIR"
+chmod 700 "$SSH_DIR" "$GIT_DIR" "$STATE_DIR"
+
+# OpenCode v2 writes durable client preferences (model/favorites, prompt
+# history, TUI state) into $XDG_STATE_HOME/opencode, alongside runtime-only
+# artifacts that must not survive a fresh container. Keep everything else
+# (blacklist, not allowlist) and scrub only the known ephemeral entries.
+rm -rf -- "${STATE_DIR}/service.json" "${STATE_DIR}"/service-*.json \
+  "${STATE_DIR}/locks" "${STATE_DIR}/pty" "${STATE_DIR}/latest/locks"
 
 PI_MOUNT_ARGS=()
 for _id in "${TOOLCHAIN_IDS[@]}"; do
@@ -1123,6 +1132,7 @@ podman run --rm "${RUN_MODE[@]}" \
   -v "${CONFIG_DIR}:/home/dev/.config/opencode:Z" \
   -v "${DATA_DIR}:/home/dev/.local/share/opencode:Z" \
   -v "${DATA_DIR}/cache/opencode:/home/dev/.cache/opencode:Z" \
+  -v "${STATE_DIR}:/home/dev/.local/state/opencode:Z" \
   -v "${SSH_DIR}:/home/dev/.ssh:Z,ro" \
   -v "${GIT_DIR}:/home/dev/.git_local:Z" \
   -v "${CBM_DIR}:/home/dev/.cache/codebase-memory-mcp:Z" \

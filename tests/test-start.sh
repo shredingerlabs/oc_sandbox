@@ -77,6 +77,59 @@ if grep -q -- '/.pi_data:/home/dev/.pi/agent' "$PODMAN_LOG"; then
   exit 1
 fi
 
+# --- OpenCode state persistence ------------------------------------------------
+# Fresh workspace (fixture starts without .opencode_state): start creates it
+# with mode 0700 and mounts only OpenCode's state subdirectory.
+state_dir="$test_home/.opencode_state"
+[[ -d "$state_dir" ]]
+[[ "$(stat -c '%a' "$state_dir")" == "700" ]]
+if ! grep -q -- "-v ${state_dir}:/home/dev/.local/state/opencode:Z" <<<"$run_line"; then
+  printf 'detached start did not mount the OpenCode state dir: %s\n' "$run_line" >&2
+  exit 1
+fi
+
+# Existing workspace: restart re-ensures mode 0700, scrubs known runtime-only
+# entries before start, and keeps durable/unknown files.
+chmod 755 "$state_dir"
+mkdir -p "$state_dir/locks" "$state_dir/pty" "$state_dir/latest/locks" "$state_dir/latest/tui"
+printf '{}' > "$state_dir/service.json"
+printf '{}' > "$state_dir/service-dev.json"
+printf 'keep' > "$state_dir/locks/pid"
+printf 'keep' > "$state_dir/pty/1"
+printf 'keep' > "$state_dir/latest/locks/pid"
+printf 'keep' > "$state_dir/model.json"
+printf 'keep' > "$state_dir/prompt-history.jsonl"
+printf 'keep' > "$state_dir/latest/tui/state.json"
+printf 'keep' > "$state_dir/future-state.json"
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach >/dev/null 2>&1; then
+  printf 'start script failed with mocked podman (state cleanup)\n' >&2
+  exit 1
+fi
+[[ "$(stat -c '%a' "$state_dir")" == "700" ]]
+[[ ! -e "$state_dir/service.json" ]]
+[[ ! -e "$state_dir/service-dev.json" ]]
+[[ ! -e "$state_dir/locks" ]]
+[[ ! -e "$state_dir/pty" ]]
+[[ ! -e "$state_dir/latest/locks" ]]
+[[ "$(cat "$state_dir/model.json")" == "keep" ]]
+[[ "$(cat "$state_dir/prompt-history.jsonl")" == "keep" ]]
+[[ "$(cat "$state_dir/latest/tui/state.json")" == "keep" ]]
+[[ "$(cat "$state_dir/future-state.json")" == "keep" ]]
+
+# Repeated start on an already-clean state dir stays idempotent.
+: > "$PODMAN_LOG"
+if ! bash "$PROJECT_ROOT/dist/scripts/start.sh" "$test_home" --edition swdev --detach >/dev/null 2>&1; then
+  printf 'start script failed on repeated clean state start\n' >&2
+  exit 1
+fi
+[[ "$(stat -c '%a' "$state_dir")" == "700" ]]
+[[ "$(cat "$state_dir/model.json")" == "keep" ]]
+[[ "$(cat "$state_dir/prompt-history.jsonl")" == "keep" ]]
+[[ "$(cat "$state_dir/latest/tui/state.json")" == "keep" ]]
+[[ "$(cat "$state_dir/future-state.json")" == "keep" ]]
+printf 'start OpenCode state persistence tests passed\n'
+
 printf 'start networking and CBM port tests passed\n'
 
 : > "$PODMAN_LOG"

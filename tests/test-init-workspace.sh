@@ -82,6 +82,7 @@ done
 [[ -f "$root1/.opencode_config/AGENTS.md" ]]
 [[ -d "$root1/.opencode_config/skills" ]]
 [[ -d "$root1/.opencode_data" ]]
+[[ -d "$root1/.opencode_state" ]]
 [[ -d "$root1/.cbm_cache" ]]
 [[ -f "$root1/.git_local/gitconfig" ]]
 # Credential store bridge: credentials file is written by the wizard only
@@ -97,6 +98,7 @@ done
 
 # Rechte
 [[ "$(stat -c '%a' "$root1/.git_local")" == "700" ]]
+[[ "$(stat -c '%a' "$root1/.opencode_state")" == "700" ]]
 [[ "$(stat -c '%a' "$root1/.git_local/gitconfig")" == "600" ]]
 [[ "$(stat -c '%a' "$root1/.ssh_local")" == "700" ]]
 [[ "$(stat -c '%a' "$root1/.ssh_local/config")" == "600" ]]
@@ -104,6 +106,7 @@ done
 
 # .gitignore-Empfehlung
 grep -q '^\.git_local/$' "$root1/.gitignore"
+grep -q '^\.opencode_state/$' "$root1/.gitignore"
 
 # Offline-Clone bricht init nicht ab
 grep -q 'Workspace root created' "$test_home/init-output"

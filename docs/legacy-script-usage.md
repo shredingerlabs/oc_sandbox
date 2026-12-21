@@ -41,6 +41,7 @@ following subfolders.
   workspace/           <- your actual repo (git clone/init goes here)
   .opencode_config/    <- OpenCode config, per-workspace, persistent
   .opencode_data/      <- OpenCode data incl. sessions & auth/credentials
+  .opencode_state/     <- OpenCode client state (preferences, prompt history)
   .ssh_local/          <- SSH keys + custom ssh config for this workspace
   .git_local/          <- git identity/settings + optional HTTPS credentials
     gitconfig             <- user.name/user.email, safe.directory, credential-store
@@ -243,6 +244,7 @@ opencode
 | ------------------------------------------------ | ------------------------- | ---------------------- |
 | Config (`opencode.json`, agents, themes)         | `~/.config/opencode`      | `.opencode_config/`    |
 | Data (sessions, history, **auth/credentials**)   | `~/.local/share/opencode` | `.opencode_data/`      |
+| State (model, favorites, prompt history, TUI)    | `~/.local/state/opencode` | `.opencode_state/`     |
 
 > **Important:** `.opencode_data/` may contain API keys/auth tokens in plain
 > text — restrict access rights, do not include in unattended backups/syncs.
@@ -250,7 +252,7 @@ opencode
 Reset:
 
 ```bash
-rm -rf ~/workspaces/customer-x/.opencode_config/* ~/workspaces/customer-x/.opencode_data/*
+rm -rf ~/workspaces/customer-x/.opencode_config/* ~/workspaces/customer-x/.opencode_data/* ~/workspaces/customer-x/.opencode_state/*
 ```
 
 ## 4. Uninstall (script)
