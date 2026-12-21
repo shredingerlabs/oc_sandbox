@@ -26,13 +26,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip3 install --break-system-packages --no-cache-dir \
-        python-pptx==1.0.2 pypdf==7.3.1 pdfplumber==0.11.11 \
+        python-pptx==1.0.2 pypdf==7.4.2 pdfplumber==0.11.11 \
         reportlab==5.1.3 defusedxml==0.7.1 lxml==6.2.1 xlrd==2.0.2 \
-        markitdown==0.1.10 PyYAML==6.0.4 \
+        markitdown==0.1.10 PyYAML==6.0.5 \
         pillow==13.0.0 pandas==3.1.2 numpy==2.5.5 openpyxl==3.1.5
 
 RUN npm install -g \
-        docx@9.16.2 \
+        docx@9.18.0 \
         pptxgenjs@4.0.1 \
         react@19.3.1 \
         react-dom@19.3.1 \

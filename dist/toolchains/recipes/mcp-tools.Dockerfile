@@ -16,9 +16,9 @@
 USER root
 ENV NODE_PATH=/usr/lib/node_modules
 RUN pip3 install --break-system-packages --no-cache-dir \
-        mcp==2.3.0
+        mcp==2.4.0
 
 RUN npm install -g \
-        @modelcontextprotocol/sdk@1.32.2 \
-        @modelcontextprotocol/server@2.5.0 \
-        @modelcontextprotocol/inspector@2.18.0
+        @modelcontextprotocol/sdk@1.32.3 \
+        @modelcontextprotocol/server@2.6.0 \
+        @modelcontextprotocol/inspector@2.20.0

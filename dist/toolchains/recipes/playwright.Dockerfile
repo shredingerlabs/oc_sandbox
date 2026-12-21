@@ -16,6 +16,6 @@
 USER root
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/playwright-browsers \
     PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=0
-RUN npm install -g playwright@1.65.2
+RUN npm install -g playwright@1.66.1
 RUN npx playwright install-deps \
     && npx playwright install chromium firefox

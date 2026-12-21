@@ -330,7 +330,7 @@ create_line=$(grep -n '&& useradd' "$dockerfile" | cut -d: -f1)
 for keep in 'GLAB_CONFIG_DIR=' 'GH_CONFIG_DIR=' 'safe.directory' 'profile.d' \
             'ca-certificates curl wget git' 'python3-pip python3-venv' \
             'jq unzip openssh-client' 'gh pulseaudio-utils' \
-            'pytest==9.2.0 pytest-cov==7.1.0' 'mcp-searxng@2.12.0' \
+            'pytest==9.2.0 pytest-cov==7.1.0' 'mcp-searxng@2.14.0' \
             'setup_22.x'; do
   grep -q "$keep" <<< "$code" || {
     printf 'base recipe lost its keep: %s\n' "$keep" >&2
@@ -349,9 +349,9 @@ if grep -qE '/latest(/|$)|releases/latest|api/v4/projects/gitlab-org' <<< "$code
   printf 'base recipe still floats a version on latest\n' >&2
   exit 1
 fi
-for pin in 'glab_1.135.0_linux_amd64' 'v1.135.0' \
-           'releases/download/v2.4.4/opencode-linux-x64.tar.gz' \
-           'releases/download/v0.12.1/codebase-memory-mcp-ui-linux-amd64.tar.gz'; do
+for pin in 'glab_1.140.0_linux_amd64' 'v1.140.0' \
+           'releases/download/v2.6.6/opencode-linux-x64.tar.gz' \
+           'releases/download/v0.13.0/codebase-memory-mcp-ui-linux-amd64.tar.gz'; do
   grep -q "$pin" <<< "$code" || {
     printf 'base recipe lost a pin: %s\n' "$pin" >&2
     exit 1

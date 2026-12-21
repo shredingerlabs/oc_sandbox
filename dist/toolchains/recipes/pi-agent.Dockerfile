@@ -16,4 +16,4 @@
 USER root
 ENV PI_OFFLINE=1
 RUN node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 19)) { console.error("pi-agent: base Node " + process.versions.node + " is below the required 22.19.0"); process.exit(1); }'
-RUN npm install -g @earendil-works/pi-coding-agent@1.9.0 --ignore-scripts
+RUN npm install -g @earendil-works/pi-coding-agent@1.10.0 --ignore-scripts

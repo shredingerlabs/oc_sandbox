@@ -19,8 +19,8 @@
 # component that predates that fix.
 USER root
 RUN npm install -g \
-        typescript@7.0.2 \
+        typescript@7.1.2 \
         jest@30.5.2 \
-        pnpm@12.26.0 \
-        corepack@0.36.0 \
+        pnpm@12.30.1 \
+        corepack@0.37.0 \
         better-sqlite3@13.2.0
